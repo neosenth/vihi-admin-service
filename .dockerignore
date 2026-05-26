@@ -1,0 +1,46 @@
+# Git
+.git
+.gitignore
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# Build artifacts
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary
+*.test
+
+# Go workspace files
+go.work
+go.work.sum
+
+# Environment files
+.env
+.env.*
+!.env.example
+env.example
+
+# Documentation
+*.md
+!README.md
+docs/
+
+# CI/CD
+.gitea/
+.github/
+
+# Local dev files
+tmp/
+*.log
+
+# Note: .netrc is intentionally not ignored. The CI pipeline creates it
+# dynamically before Docker build so private Go modules can be downloaded.
