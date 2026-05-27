@@ -17,17 +17,20 @@ func staffToProto(staff *models.StaffMember) *adminv1.AdminStaffMember {
 		return nil
 	}
 	return &adminv1.AdminStaffMember{
-		Id:               staff.ID.String(),
-		UserId:           staff.UserID.String(),
-		Email:            staff.Email,
-		DisplayName:      staff.DisplayName,
-		Role:             service.KeyToAdminRole(staff.RoleKey),
-		Status:           service.StatusToProto(staff.Status),
-		Permissions:      permissionsForRole(staff.RoleKey),
-		MfaRequired:      staff.MFARequired,
-		CreatedAt:        staff.CreatedAt.Unix(),
-		UpdatedAt:        staff.UpdatedAt.Unix(),
-		LastAdminLoginAt: nullTimeUnix(staff.LastAdminLoginAt),
+		Id:                    staff.ID.String(),
+		UserId:                nullUUIDString(staff.LinkedUserID),
+		LinkedUserId:          nullUUIDString(staff.LinkedUserID),
+		Email:                 staff.Email,
+		DisplayName:           staff.DisplayName,
+		Role:                  service.KeyToAdminRole(staff.RoleKey),
+		Status:                service.StatusToProto(staff.Status),
+		Permissions:           permissionsForRole(staff.RoleKey),
+		MfaRequired:           staff.MFARequired,
+		CreatedAt:             staff.CreatedAt.Unix(),
+		UpdatedAt:             staff.UpdatedAt.Unix(),
+		LastAdminLoginAt:      nullTimeUnix(staff.LastAdminLoginAt),
+		PasswordResetRequired: staff.PasswordResetRequired,
+		LockedUntil:           nullTimeUnix(staff.LockedUntil),
 	}
 }
 
@@ -38,10 +41,16 @@ func sessionToProto(session *models.Session) *adminv1.AdminSession {
 	return &adminv1.AdminSession{
 		Id:            session.ID.String(),
 		StaffMemberId: session.StaffMemberID.String(),
-		UserId:        session.UserID.String(),
 		MfaMethod:     session.MFAMethod,
 		ExpiresAt:     session.ExpiresAt.Unix(),
 	}
+}
+
+func nullUUIDString(id uuid.NullUUID) string {
+	if id.Valid && id.UUID != uuid.Nil {
+		return id.UUID.String()
+	}
+	return ""
 }
 
 func nullTimeUnix(t sql.NullTime) int64 {

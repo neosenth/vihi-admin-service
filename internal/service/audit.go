@@ -42,7 +42,7 @@ func (s *Service) recordAuditForStaffActor(ctx context.Context, actor *models.St
 func auditLogForStaff(actor *models.StaffMember, record AuditRecord) *models.AuditLog {
 	return &models.AuditLog{
 		RequestID:    strings.TrimSpace(record.RequestID),
-		ActorUserID:  repository.NewNullUUID(actor.UserID),
+		ActorUserID:  uuid.NullUUID{},
 		ActorStaffID: repository.NewNullUUID(actor.ID),
 		ActorRoleKey: actor.RoleKey,
 		Action:       strings.TrimSpace(record.Action),
@@ -68,14 +68,22 @@ func StaffAuditSnapshot(staff *models.StaffMember) map[string]any {
 		return nil
 	}
 	out := map[string]any{
-		"staff_member_id": staff.ID.String(),
-		"user_id":         staff.UserID.String(),
-		"role_key":        staff.RoleKey,
-		"status":          staff.Status,
-		"mfa_required":    staff.MFARequired,
+		"staff_member_id":         staff.ID.String(),
+		"linked_user_id":          nullUUIDAuditValue(staff.LinkedUserID),
+		"role_key":                staff.RoleKey,
+		"status":                  staff.Status,
+		"mfa_required":            staff.MFARequired,
+		"password_reset_required": staff.PasswordResetRequired,
 	}
 	if staff.CreatedBy.Valid && staff.CreatedBy.UUID != uuid.Nil {
 		out["created_by"] = staff.CreatedBy.UUID.String()
 	}
 	return out
+}
+
+func nullUUIDAuditValue(id uuid.NullUUID) string {
+	if id.Valid && id.UUID != uuid.Nil {
+		return id.UUID.String()
+	}
+	return ""
 }

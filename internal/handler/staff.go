@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
@@ -54,16 +55,20 @@ func (h *StaffHandler) ListStaff(ctx context.Context, req *connect.Request[admin
 }
 
 func (h *StaffHandler) GrantStaffAccess(ctx context.Context, req *connect.Request[adminv1.GrantStaffAccessRequest]) (*connect.Response[adminv1.GrantStaffAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("GrantStaffAccess is deprecated; use CreateStaffAccount"))
+}
+
+func (h *StaffHandler) CreateStaffAccount(ctx context.Context, req *connect.Request[adminv1.CreateStaffAccountRequest]) (*connect.Response[adminv1.CreateStaffAccountResponse], error) {
 	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
 	reasonCode, reason, requestID := mutationParts(req.Msg.GetReason())
-	staff, err := h.service.GrantStaffAccess(ctx, auth.Staff, req.Msg.GetUserId(), service.AdminRoleToKey(req.Msg.GetRole()), reasonCode, reason, requestID)
+	staff, tempPassword, err := h.service.CreateStaffAccount(ctx, auth.Staff, req.Msg.GetEmail(), req.Msg.GetDisplayName(), service.AdminRoleToKey(req.Msg.GetRole()), reasonCode, reason, requestID)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&adminv1.GrantStaffAccessResponse{Staff: staffToProto(staff)}), nil
+	return connect.NewResponse(&adminv1.CreateStaffAccountResponse{Staff: staffToProto(staff), TemporaryPassword: tempPassword}), nil
 }
 
 func (h *StaffHandler) UpdateStaffRole(ctx context.Context, req *connect.Request[adminv1.UpdateStaffRoleRequest]) (*connect.Response[adminv1.UpdateStaffRoleResponse], error) {
@@ -115,6 +120,40 @@ func (h *StaffHandler) RevokeStaffAccess(ctx context.Context, req *connect.Reque
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&adminv1.RevokeStaffAccessResponse{Staff: staffToProto(staff)}), nil
+}
+
+func (h *StaffHandler) ResetStaffPassword(ctx context.Context, req *connect.Request[adminv1.ResetStaffPasswordRequest]) (*connect.Response[adminv1.ResetStaffPasswordResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	id, err := parseUUID(req.Msg.GetStaffMemberId(), "staff_member_id")
+	if err != nil {
+		return nil, err
+	}
+	reasonCode, reason, requestID := mutationParts(req.Msg.GetReason())
+	staff, tempPassword, err := h.service.ResetStaffPassword(ctx, auth.Staff, id, reasonCode, reason, requestID)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.ResetStaffPasswordResponse{Staff: staffToProto(staff), TemporaryPassword: tempPassword}), nil
+}
+
+func (h *StaffHandler) ResetStaffTotp(ctx context.Context, req *connect.Request[adminv1.ResetStaffTotpRequest]) (*connect.Response[adminv1.ResetStaffTotpResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	id, err := parseUUID(req.Msg.GetStaffMemberId(), "staff_member_id")
+	if err != nil {
+		return nil, err
+	}
+	reasonCode, reason, requestID := mutationParts(req.Msg.GetReason())
+	staff, err := h.service.ResetStaffTOTP(ctx, auth.Staff, id, reasonCode, reason, requestID)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.ResetStaffTotpResponse{Staff: staffToProto(staff)}), nil
 }
 
 func pagination(p *commonv1.PaginationRequest, defaultPageSize, maxPageSize int32) (int32, int32) {

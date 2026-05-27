@@ -24,16 +24,6 @@ func NewUserClient(baseURL, serviceName string, httpClient connect.HTTPClient) *
 	}
 }
 
-func (c *UserClient) VerifyPasswordForStaff(ctx context.Context, email, password string) (*userv1.VerifyPasswordForStaffResponse, error) {
-	req := connect.NewRequest(&userv1.VerifyPasswordForStaffRequest{Email: email, Password: password})
-	c.decorate(req)
-	resp, err := c.client.VerifyPasswordForStaff(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	return resp.Msg, nil
-}
-
 func (c *UserClient) GetUser(ctx context.Context, userID string) (*userv1.InternalUser, error) {
 	req := connect.NewRequest(&userv1.GetUserRequest{Id: userID})
 	c.decorate(req)
@@ -48,16 +38,6 @@ func (c *UserClient) ListUsersForStaff(ctx context.Context, reqMsg *userv1.ListU
 	req := connect.NewRequest(reqMsg)
 	c.decorate(req)
 	resp, err := c.client.ListUsersForStaff(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	return resp.Msg, nil
-}
-
-func (c *UserClient) SetUserRole(ctx context.Context, reqMsg *userv1.SetUserRoleRequest) (*userv1.SetUserRoleResponse, error) {
-	req := connect.NewRequest(reqMsg)
-	c.decorate(req)
-	resp, err := c.client.SetUserRole(ctx, req)
 	if err != nil {
 		return nil, err
 	}

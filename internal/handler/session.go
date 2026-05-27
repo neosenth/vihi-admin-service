@@ -79,6 +79,28 @@ func (h *SessionHandler) GetAdminMe(ctx context.Context, req *connect.Request[ad
 	}), nil
 }
 
+func (h *SessionHandler) ChangeOwnPassword(ctx context.Context, req *connect.Request[adminv1.ChangeOwnPasswordRequest]) (*connect.Response[adminv1.ChangeOwnPasswordResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	staff, err := h.service.ChangeOwnPassword(ctx, auth, req.Msg.GetCurrentPassword(), req.Msg.GetNewPassword())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		Action:     "session.change_password",
+		TargetType: "staff_member",
+		TargetID:   staff.ID.String(),
+		After: map[string]any{
+			"password_reset_required": staff.PasswordResetRequired,
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.ChangeOwnPasswordResponse{Success: true, Staff: staffToProto(staff)}), nil
+}
+
 func (h *SessionHandler) Logout(ctx context.Context, req *connect.Request[adminv1.LogoutRequest]) (*connect.Response[adminv1.LogoutResponse], error) {
 	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
 	if err != nil {

@@ -11,6 +11,8 @@ DROP TABLE IF EXISTS admin_login_challenges;
 
 DROP TABLE IF EXISTS admin_totp_credentials;
 
+DROP INDEX IF EXISTS idx_admin_staff_active_email;
+DROP INDEX IF EXISTS idx_admin_staff_linked_user;
 DROP INDEX IF EXISTS idx_admin_staff_role;
 DROP INDEX IF EXISTS idx_admin_staff_status;
 DROP TABLE IF EXISTS admin_staff_members;

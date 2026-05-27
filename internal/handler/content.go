@@ -11,7 +11,6 @@ import (
 	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
 	contentv1 "git.xsenth.com/neosenth/vihi-gen-go/content/v1"
-	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
 )
 
 type ContentHandler struct {
@@ -101,13 +100,7 @@ func (h *ContentHandler) setModeration(ctx context.Context, header http.Header, 
 	resp, err := h.client.SetModerationState(ctx, &contentv1.SetContentModerationStateRequest{
 		ContentId:       contentID,
 		ModerationState: adminModerationToContent(state),
-		Context: &userv1.StaffActorContext{
-			ActorUserId:       auth.Staff.UserID.String(),
-			ActorRoleSnapshot: auth.Staff.RoleKey,
-			ReasonCode:        reasonCode,
-			Reason:            reasonText,
-			RequestId:         requestID,
-		},
+		Context:         h.service.StaffActorContext(auth.Staff, reasonCode, reasonText, requestID),
 	})
 	if err != nil {
 		return nil, toConnectError(err)

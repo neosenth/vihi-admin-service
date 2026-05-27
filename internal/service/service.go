@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"strings"
+	"time"
 
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/config"
@@ -19,10 +21,11 @@ import (
 )
 
 var (
-	ErrUnauthenticated  = errors.New("unauthenticated")
-	ErrPermissionDenied = errors.New("permission denied")
-	ErrNotFound         = errors.New("not found")
-	ErrInvalidArgument  = errors.New("invalid argument")
+	ErrUnauthenticated       = errors.New("unauthenticated")
+	ErrPermissionDenied      = errors.New("permission denied")
+	ErrNotFound              = errors.New("not found")
+	ErrInvalidArgument       = errors.New("invalid argument")
+	ErrPasswordResetRequired = errors.New("password reset required")
 )
 
 type Service struct {
@@ -42,28 +45,26 @@ func New(cfg *config.Config, repo *repository.Repository, userClient *client.Use
 }
 
 func (s *Service) StartPasswordLogin(ctx context.Context, email, password string) (*models.LoginChallenge, string, *models.StaffMember, bool, error) {
-	email = strings.TrimSpace(email)
+	email = normalizeEmail(email)
 	if email == "" || strings.TrimSpace(password) == "" {
 		return nil, "", nil, false, ErrInvalidArgument
 	}
-	verified, err := s.userClient.VerifyPasswordForStaff(ctx, email, password)
-	if err != nil {
-		return nil, "", nil, false, err
-	}
-	if !verified.GetSuccess() || verified.GetUser() == nil {
-		return nil, "", nil, false, ErrUnauthenticated
-	}
-	user := verified.GetUser()
-	userID, err := uuid.Parse(user.GetId())
-	if err != nil {
-		return nil, "", nil, false, ErrUnauthenticated
-	}
-	staff, err := s.repo.GetStaffByUserID(ctx, userID)
+	staff, err := s.repo.GetStaffByEmail(ctx, email)
 	if err != nil {
 		return nil, "", nil, false, err
 	}
 	if staff == nil || staff.Status != models.StatusActive {
 		return nil, "", nil, false, ErrPermissionDenied
+	}
+	if staff.LockedUntil.Valid && staff.LockedUntil.Time.After(time.Now().UTC()) {
+		return nil, "", nil, false, ErrUnauthenticated
+	}
+	if !VerifyPassword(password, staff.PasswordHash) {
+		s.recordFailedLogin(ctx, staff)
+		return nil, "", nil, false, ErrUnauthenticated
+	}
+	if err := s.repo.ClearLoginFailures(ctx, staff.ID); err != nil {
+		return nil, "", nil, false, err
 	}
 	challengeToken, err := randomToken(32)
 	if err != nil {
@@ -72,7 +73,6 @@ func (s *Service) StartPasswordLogin(ctx context.Context, email, password string
 	challenge, err := s.repo.CreateLoginChallenge(ctx, &models.LoginChallenge{
 		ChallengeHash: hashToken(challengeToken),
 		StaffMemberID: staff.ID,
-		UserID:        staff.UserID,
 		ExpiresAt:     repository.ExpiresAfter(s.cfg.Admin.LoginChallengeTTL),
 	})
 	if err != nil {
@@ -83,6 +83,19 @@ func (s *Service) StartPasswordLogin(ctx context.Context, email, password string
 		return nil, "", nil, false, err
 	}
 	return challenge, challengeToken, staff, cred != nil && cred.Status == models.TOTPStatusActive, nil
+}
+
+func (s *Service) recordFailedLogin(ctx context.Context, staff *models.StaffMember) {
+	if staff == nil {
+		return
+	}
+	count := staff.FailedLoginCount + 1
+	lockedUntil := sql.NullTime{}
+	if count >= loginFailureThreshold {
+		count = loginFailureThreshold
+		lockedUntil = sql.NullTime{Time: time.Now().UTC().Add(loginLockMinutes * time.Minute), Valid: true}
+	}
+	_ = s.repo.UpdateLoginFailure(ctx, staff.ID, count, lockedUntil)
 }
 
 func (s *Service) challengeByPresentedID(ctx context.Context, challengeID string) (*models.LoginChallenge, error) {
@@ -174,7 +187,6 @@ func (s *Service) CompleteTOTPLogin(ctx context.Context, challengeID, code, ip, 
 	}
 	session, err := s.repo.CreateSession(ctx, &models.Session{
 		StaffMemberID:    staff.ID,
-		UserID:           staff.UserID,
 		SessionTokenHash: hashToken(token),
 		MFAMethod:        "totp",
 		IPAddress:        repository.NewNullIP(ip),
@@ -187,6 +199,30 @@ func (s *Service) CompleteTOTPLogin(ctx context.Context, challengeID, code, ip, 
 	_ = s.repo.ConsumeLoginChallenge(ctx, challenge.ID)
 	_ = s.repo.TouchStaffLogin(ctx, staff.ID)
 	return session, token, staff, nil
+}
+
+func (s *Service) ChangeOwnPassword(ctx context.Context, auth *AuthenticatedSession, currentPassword, newPassword string) (*models.StaffMember, error) {
+	if auth == nil || auth.Staff == nil || auth.Staff.Status != models.StatusActive {
+		return nil, ErrPermissionDenied
+	}
+	if !VerifyPassword(currentPassword, auth.Staff.PasswordHash) {
+		return nil, ErrUnauthenticated
+	}
+	if strings.TrimSpace(currentPassword) == strings.TrimSpace(newPassword) {
+		return nil, fmt.Errorf("%w: new password must be different", ErrInvalidArgument)
+	}
+	passwordHash, err := HashPassword(newPassword)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidArgument, err)
+	}
+	staff, err := s.repo.UpdateStaffPassword(ctx, auth.Staff.ID, passwordHash, false)
+	if err != nil {
+		return nil, err
+	}
+	if staff == nil {
+		return nil, ErrNotFound
+	}
+	return staff, nil
 }
 
 func (s *Service) AuthenticateRequest(ctx context.Context, header http.Header) (*AuthenticatedSession, error) {
@@ -226,6 +262,9 @@ func (s *Service) RequireAny(staff *models.StaffMember, roles ...string) error {
 	if staff == nil || staff.Status != models.StatusActive {
 		return ErrPermissionDenied
 	}
+	if staff.PasswordResetRequired {
+		return ErrPasswordResetRequired
+	}
 	for _, role := range roles {
 		if staff.RoleKey == role {
 			return nil
@@ -236,22 +275,13 @@ func (s *Service) RequireAny(staff *models.StaffMember, roles ...string) error {
 
 func (s *Service) StaffActorContext(staff *models.StaffMember, reasonCode, reason, requestID string) *userv1.StaffActorContext {
 	return &userv1.StaffActorContext{
-		ActorUserId:       staff.UserID.String(),
+		ActorStaffId:      staff.ID.String(),
+		ActorEmail:        staff.Email,
+		ActorDisplayName:  staff.DisplayName,
 		ActorRoleSnapshot: staff.RoleKey,
 		ReasonCode:        strings.TrimSpace(reasonCode),
 		Reason:            strings.TrimSpace(reason),
 		RequestId:         strings.TrimSpace(requestID),
-	}
-}
-
-func UserRoleForStaffRole(role string) userv1.UserRole {
-	switch role {
-	case models.RoleOwner, models.RoleSuperAdmin:
-		return userv1.UserRole_USER_ROLE_SUPER_ADMIN
-	case models.RoleAdmin, models.RoleModerator, models.RoleVerificationReviewer, models.RoleSupport, models.RoleAnalyst:
-		return userv1.UserRole_USER_ROLE_ADMIN
-	default:
-		return userv1.UserRole_USER_ROLE_USER
 	}
 }
 
@@ -332,68 +362,69 @@ func ProtoStatusToKey(status adminv1.StaffStatus) string {
 	}
 }
 
-func displayNameFromUser(user *userv1.InternalUser) string {
-	if user == nil {
-		return ""
-	}
-	name := strings.TrimSpace(strings.TrimSpace(user.GetFirstName()) + " " + strings.TrimSpace(user.GetLastName()))
-	if name != "" {
-		return name
-	}
-	return user.GetUsername()
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
-func (s *Service) GrantStaffAccess(ctx context.Context, actor *models.StaffMember, targetUserID string, role string, reasonCode, reason, requestID string) (*models.StaffMember, error) {
+func validateStaffEmail(email string) error {
+	if email == "" {
+		return ErrInvalidArgument
+	}
+	_, err := mail.ParseAddress(email)
+	if err != nil {
+		return fmt.Errorf("%w: invalid email", ErrInvalidArgument)
+	}
+	return nil
+}
+
+func (s *Service) CreateStaffAccount(ctx context.Context, actor *models.StaffMember, email, displayName, role string, reasonCode, reason, requestID string) (*models.StaffMember, string, error) {
 	if err := s.RequireAny(actor, models.RoleOwner, models.RoleSuperAdmin); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if !ValidWebManagedRole(role) {
-		return nil, ErrInvalidArgument
+		return nil, "", ErrInvalidArgument
 	}
-	user, err := s.userClient.GetUser(ctx, targetUserID)
+	email = normalizeEmail(email)
+	if err := validateStaffEmail(email); err != nil {
+		return nil, "", err
+	}
+	tempPassword, err := GenerateTemporaryPassword()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if user == nil {
-		return nil, ErrNotFound
-	}
-	targetID, err := uuid.Parse(user.GetId())
+	passwordHash, err := HashPassword(tempPassword)
 	if err != nil {
-		return nil, ErrInvalidArgument
+		return nil, "", err
 	}
 	staff, err := s.repo.CreateStaff(ctx, &models.StaffMember{
-		UserID:      targetID,
-		Email:       user.GetEmail(),
-		DisplayName: displayNameFromUser(user),
-		RoleKey:     role,
-		Status:      models.StatusActive,
-		MFARequired: true,
-		CreatedBy:   repository.NewNullUUID(actor.UserID),
+		Email:                 email,
+		DisplayName:           strings.TrimSpace(displayName),
+		RoleKey:               role,
+		Status:                models.StatusActive,
+		MFARequired:           true,
+		PasswordHash:          passwordHash,
+		PasswordResetRequired: true,
+		CreatedBy:             repository.NewNullUUID(actor.ID),
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	_, _ = s.userClient.SetUserRole(ctx, &userv1.SetUserRoleRequest{
-		UserId:  targetID.String(),
-		NewRole: UserRoleForStaffRole(role),
-		Context: s.StaffActorContext(actor, reasonCode, reason, requestID),
-	})
 	if err := s.recordAuditForStaffActor(ctx, actor, AuditRecord{
 		RequestID:  requestID,
-		Action:     "staff.grant",
+		Action:     "staff.create",
 		TargetType: "staff_member",
 		TargetID:   staff.ID.String(),
 		ReasonCode: reasonCode,
 		Reason:     reason,
 		After:      StaffAuditSnapshot(staff),
 		Metadata: map[string]any{
-			"target_user_id": targetID.String(),
-			"role_key":       role,
+			"role_key": role,
+			"email":    email,
 		},
 	}); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return staff, nil
+	return staff, tempPassword, nil
 }
 
 func (s *Service) UpdateStaffRole(ctx context.Context, actor *models.StaffMember, staffID uuid.UUID, role string, reasonCode, reason, requestID string) (*models.StaffMember, error) {
@@ -420,11 +451,6 @@ func (s *Service) UpdateStaffRole(ctx context.Context, actor *models.StaffMember
 	if updated == nil {
 		return nil, ErrNotFound
 	}
-	_, _ = s.userClient.SetUserRole(ctx, &userv1.SetUserRoleRequest{
-		UserId:  updated.UserID.String(),
-		NewRole: UserRoleForStaffRole(role),
-		Context: s.StaffActorContext(actor, reasonCode, reason, requestID),
-	})
 	if err := s.recordAuditForStaffActor(ctx, actor, AuditRecord{
 		RequestID:  requestID,
 		Action:     "staff.update_role",
@@ -435,9 +461,8 @@ func (s *Service) UpdateStaffRole(ctx context.Context, actor *models.StaffMember
 		Before:     StaffAuditSnapshot(target),
 		After:      StaffAuditSnapshot(updated),
 		Metadata: map[string]any{
-			"target_user_id": updated.UserID.String(),
-			"old_role_key":   target.RoleKey,
-			"new_role_key":   updated.RoleKey,
+			"old_role_key": target.RoleKey,
+			"new_role_key": updated.RoleKey,
 		},
 	}); err != nil {
 		return nil, err
@@ -459,7 +484,7 @@ func (s *Service) ChangeStaffStatus(ctx context.Context, actor *models.StaffMemb
 	if target.RoleKey == models.RoleOwner {
 		return nil, ErrPermissionDenied
 	}
-	updated, err := s.repo.UpdateStaffStatus(ctx, staffID, status, actor.UserID)
+	updated, err := s.repo.UpdateStaffStatus(ctx, staffID, status, actor.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -467,14 +492,7 @@ func (s *Service) ChangeStaffStatus(ctx context.Context, actor *models.StaffMemb
 		return nil, ErrNotFound
 	}
 	if status != models.StatusActive {
-		_ = s.repo.RevokeStaffSessions(ctx, staffID, actor.UserID)
-		if status == models.StatusRevoked {
-			_, _ = s.userClient.SetUserRole(ctx, &userv1.SetUserRoleRequest{
-				UserId:  updated.UserID.String(),
-				NewRole: userv1.UserRole_USER_ROLE_USER,
-				Context: s.StaffActorContext(actor, reasonCode, reason, requestID),
-			})
-		}
+		_ = s.repo.RevokeStaffSessions(ctx, staffID, actor.ID)
 	}
 	action := "staff.update_status"
 	if status == models.StatusSuspended {
@@ -493,14 +511,91 @@ func (s *Service) ChangeStaffStatus(ctx context.Context, actor *models.StaffMemb
 		Before:     StaffAuditSnapshot(target),
 		After:      StaffAuditSnapshot(updated),
 		Metadata: map[string]any{
-			"target_user_id": updated.UserID.String(),
-			"old_status":     target.Status,
-			"new_status":     updated.Status,
+			"old_status": target.Status,
+			"new_status": updated.Status,
 		},
 	}); err != nil {
 		return nil, err
 	}
 	return updated, nil
+}
+
+func (s *Service) ResetStaffPassword(ctx context.Context, actor *models.StaffMember, staffID uuid.UUID, reasonCode, reason, requestID string) (*models.StaffMember, string, error) {
+	if err := s.RequireAny(actor, models.RoleOwner, models.RoleSuperAdmin); err != nil {
+		return nil, "", err
+	}
+	target, err := s.repo.GetStaffByID(ctx, staffID)
+	if err != nil {
+		return nil, "", err
+	}
+	if target == nil {
+		return nil, "", ErrNotFound
+	}
+	if target.RoleKey == models.RoleOwner {
+		return nil, "", ErrPermissionDenied
+	}
+	tempPassword, err := GenerateTemporaryPassword()
+	if err != nil {
+		return nil, "", err
+	}
+	passwordHash, err := HashPassword(tempPassword)
+	if err != nil {
+		return nil, "", err
+	}
+	updated, err := s.repo.UpdateStaffPassword(ctx, staffID, passwordHash, true)
+	if err != nil {
+		return nil, "", err
+	}
+	if updated == nil {
+		return nil, "", ErrNotFound
+	}
+	_ = s.repo.RevokeStaffSessions(ctx, staffID, actor.ID)
+	if err := s.recordAuditForStaffActor(ctx, actor, AuditRecord{
+		RequestID:  requestID,
+		Action:     "staff.reset_password",
+		TargetType: "staff_member",
+		TargetID:   staffID.String(),
+		ReasonCode: reasonCode,
+		Reason:     reason,
+		Before:     StaffAuditSnapshot(target),
+		After:      StaffAuditSnapshot(updated),
+	}); err != nil {
+		return nil, "", err
+	}
+	return updated, tempPassword, nil
+}
+
+func (s *Service) ResetStaffTOTP(ctx context.Context, actor *models.StaffMember, staffID uuid.UUID, reasonCode, reason, requestID string) (*models.StaffMember, error) {
+	if err := s.RequireAny(actor, models.RoleOwner, models.RoleSuperAdmin); err != nil {
+		return nil, err
+	}
+	target, err := s.repo.GetStaffByID(ctx, staffID)
+	if err != nil {
+		return nil, err
+	}
+	if target == nil {
+		return nil, ErrNotFound
+	}
+	if target.RoleKey == models.RoleOwner {
+		return nil, ErrPermissionDenied
+	}
+	if err := s.repo.RevokeTOTPCredential(ctx, staffID); err != nil {
+		return nil, err
+	}
+	_ = s.repo.RevokeStaffSessions(ctx, staffID, actor.ID)
+	if err := s.recordAuditForStaffActor(ctx, actor, AuditRecord{
+		RequestID:  requestID,
+		Action:     "staff.reset_totp",
+		TargetType: "staff_member",
+		TargetID:   staffID.String(),
+		ReasonCode: reasonCode,
+		Reason:     reason,
+		Before:     StaffAuditSnapshot(target),
+		After:      StaffAuditSnapshot(target),
+	}); err != nil {
+		return nil, err
+	}
+	return target, nil
 }
 
 func toNullString(value string) sql.NullString {

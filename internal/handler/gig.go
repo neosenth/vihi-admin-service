@@ -10,7 +10,6 @@ import (
 	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
 	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
-	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
 )
 
 type GigHandler struct {
@@ -73,14 +72,8 @@ func (h *GigHandler) CancelGig(ctx context.Context, req *connect.Request[adminv1
 	}
 	reasonCode, reason, requestID := mutationParts(req.Msg.GetReason())
 	resp, err := h.client.CancelForStaff(ctx, &gigv1.CancelGigForStaffRequest{
-		GigId: req.Msg.GetGigId(),
-		Context: &userv1.StaffActorContext{
-			ActorUserId:       auth.Staff.UserID.String(),
-			ActorRoleSnapshot: auth.Staff.RoleKey,
-			ReasonCode:        reasonCode,
-			Reason:            reason,
-			RequestId:         requestID,
-		},
+		GigId:   req.Msg.GetGigId(),
+		Context: h.service.StaffActorContext(auth.Staff, reasonCode, reason, requestID),
 	})
 	if err != nil {
 		return nil, toConnectError(err)

@@ -71,7 +71,9 @@ func (h *VerificationHandler) ApplyManualReviewDecision(ctx context.Context, req
 		AttemptId: req.Msg.GetAttemptId(),
 		Approved:  req.Msg.GetApproved(),
 		Context: &verificationv1.StaffMutationContext{
-			ActorUserId:       auth.Staff.UserID.String(),
+			ActorStaffId:      auth.Staff.ID.String(),
+			ActorEmail:        auth.Staff.Email,
+			ActorDisplayName:  auth.Staff.DisplayName,
 			ActorRoleSnapshot: auth.Staff.RoleKey,
 			ReasonCode:        reasonCode,
 			Reason:            reason,
@@ -117,7 +119,9 @@ func (h *VerificationHandler) RevokeVerification(ctx context.Context, req *conne
 		GovernmentIdType: req.Msg.GetGovernmentIdType(),
 		AttemptId:        req.Msg.GetAttemptId(),
 		Context: &verificationv1.StaffMutationContext{
-			ActorUserId:       auth.Staff.UserID.String(),
+			ActorStaffId:      auth.Staff.ID.String(),
+			ActorEmail:        auth.Staff.Email,
+			ActorDisplayName:  auth.Staff.DisplayName,
 			ActorRoleSnapshot: auth.Staff.RoleKey,
 			ReasonCode:        reasonCode,
 			Reason:            reason,

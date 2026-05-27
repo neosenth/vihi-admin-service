@@ -30,9 +30,19 @@ func New(db *sqlx.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) GetStaffByUserID(ctx context.Context, userID uuid.UUID) (*models.StaffMember, error) {
+func (r *Repository) GetStaffByLinkedUserID(ctx context.Context, userID uuid.UUID) (*models.StaffMember, error) {
 	staff := &models.StaffMember{}
-	err := r.db.GetContext(ctx, staff, `SELECT * FROM admin_staff_members WHERE user_id = $1`, userID)
+	err := r.db.GetContext(ctx, staff, `SELECT * FROM admin_staff_members WHERE linked_user_id = $1`, userID)
+	return staffOrNil(staff, err)
+}
+
+func (r *Repository) GetStaffByEmail(ctx context.Context, email string) (*models.StaffMember, error) {
+	staff := &models.StaffMember{}
+	err := r.db.GetContext(ctx, staff, `
+		SELECT * FROM admin_staff_members
+		WHERE LOWER(email) = LOWER($1)
+		ORDER BY CASE WHEN status = 'revoked' THEN 1 ELSE 0 END, created_at DESC
+		LIMIT 1`, strings.TrimSpace(email))
 	return staffOrNil(staff, err)
 }
 
@@ -88,17 +98,46 @@ func (r *Repository) ListStaff(ctx context.Context, filter StaffListFilter) ([]*
 }
 
 func (r *Repository) CreateStaff(ctx context.Context, staff *models.StaffMember) (*models.StaffMember, error) {
+	email := strings.ToLower(strings.TrimSpace(staff.Email))
+	existing, err := r.GetStaffByEmail(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		out := &models.StaffMember{}
+		err := r.db.GetContext(ctx, out, `
+			UPDATE admin_staff_members
+			SET email = $2,
+			    display_name = $3,
+			    role_key = $4,
+			    status = $5,
+			    mfa_required = $6,
+			    password_hash = CASE WHEN $7 <> '' THEN $7 ELSE password_hash END,
+			    password_reset_required = CASE WHEN $7 <> '' THEN $8 ELSE password_reset_required END,
+			    password_updated_at = CASE WHEN $7 <> '' THEN NOW() ELSE password_updated_at END,
+			    failed_login_count = 0,
+			    locked_until = NULL,
+			    created_by = COALESCE(created_by, $9),
+			    updated_at = NOW()
+			WHERE id = $1
+			RETURNING *`,
+			existing.ID, email, staff.DisplayName, staff.RoleKey, staff.Status, staff.MFARequired,
+			staff.PasswordHash, staff.PasswordResetRequired, nullUUIDValue(staff.CreatedBy))
+		return staffOrNil(out, err)
+	}
 	query := `
-		INSERT INTO admin_staff_members (user_id, email, display_name, role_key, status, mfa_required, created_by)
-		VALUES (:user_id, :email, :display_name, :role_key, :status, :mfa_required, :created_by)
-		ON CONFLICT (user_id) DO UPDATE SET
-			email = EXCLUDED.email,
-			display_name = EXCLUDED.display_name,
-			role_key = EXCLUDED.role_key,
-			status = CASE WHEN admin_staff_members.status = 'revoked' THEN 'active' ELSE admin_staff_members.status END,
-			mfa_required = TRUE,
-			updated_at = NOW()
+		INSERT INTO admin_staff_members (
+			linked_user_id, email, display_name, role_key, status, mfa_required,
+			password_hash, password_reset_required, password_updated_at, created_by
+		)
+		VALUES (
+			:linked_user_id, :email, :display_name, :role_key, :status, :mfa_required,
+			:password_hash, :password_reset_required,
+			CASE WHEN :password_hash <> '' THEN NOW() ELSE NULL END,
+			:created_by
+		)
 		RETURNING *`
+	staff.Email = email
 	rows, err := r.db.NamedQueryContext(ctx, query, staff)
 	if err != nil {
 		return nil, err
@@ -137,6 +176,70 @@ func (r *Repository) UpdateStaffStatus(ctx context.Context, id uuid.UUID, status
 		WHERE id = $1
 		RETURNING *`, id, status, actorUserID)
 	return staffOrNil(staff, err)
+}
+
+func (r *Repository) CountActiveOwners(ctx context.Context) (int64, error) {
+	var count int64
+	err := r.db.GetContext(ctx, &count, `
+		SELECT COUNT(*)
+		FROM admin_staff_members
+		WHERE role_key = 'owner' AND status = 'active'`)
+	return count, err
+}
+
+func (r *Repository) UpdateStaffPassword(ctx context.Context, id uuid.UUID, passwordHash string, resetRequired bool) (*models.StaffMember, error) {
+	staff := &models.StaffMember{}
+	err := r.db.GetContext(ctx, staff, `
+		UPDATE admin_staff_members
+		SET password_hash = $2,
+		    password_reset_required = $3,
+		    password_updated_at = NOW(),
+		    failed_login_count = 0,
+		    locked_until = NULL,
+		    updated_at = NOW()
+		WHERE id = $1 AND status <> 'revoked'
+		RETURNING *`, id, passwordHash, resetRequired)
+	return staffOrNil(staff, err)
+}
+
+func (r *Repository) SetStaffPasswordResetRequired(ctx context.Context, id uuid.UUID, required bool) (*models.StaffMember, error) {
+	staff := &models.StaffMember{}
+	err := r.db.GetContext(ctx, staff, `
+		UPDATE admin_staff_members
+		SET password_reset_required = $2, updated_at = NOW()
+		WHERE id = $1 AND status <> 'revoked'
+		RETURNING *`, id, required)
+	return staffOrNil(staff, err)
+}
+
+func (r *Repository) UpdateLoginFailure(ctx context.Context, id uuid.UUID, failedCount int, lockedUntil sql.NullTime) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE admin_staff_members
+		SET failed_login_count = $2,
+		    locked_until = $3,
+		    updated_at = NOW()
+		WHERE id = $1`, id, failedCount, lockedUntil)
+	return err
+}
+
+func (r *Repository) ClearLoginFailures(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE admin_staff_members
+		SET failed_login_count = 0,
+		    locked_until = NULL,
+		    updated_at = NOW()
+		WHERE id = $1`, id)
+	return err
+}
+
+func (r *Repository) RevokeTOTPCredential(ctx context.Context, staffID uuid.UUID) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE admin_totp_credentials
+		SET status = 'revoked',
+		    revoked_at = NOW(),
+		    updated_at = NOW()
+		WHERE staff_member_id = $1 AND status <> 'revoked'`, staffID)
+	return err
 }
 
 func (r *Repository) TouchStaffLogin(ctx context.Context, staffID uuid.UUID) error {
@@ -186,9 +289,9 @@ func (r *Repository) ActivateTOTPCredential(ctx context.Context, staffID uuid.UU
 func (r *Repository) CreateLoginChallenge(ctx context.Context, challenge *models.LoginChallenge) (*models.LoginChallenge, error) {
 	out := &models.LoginChallenge{}
 	err := r.db.GetContext(ctx, out, `
-		INSERT INTO admin_login_challenges (challenge_hash, staff_member_id, user_id, expires_at)
-		VALUES ($1, $2, $3, $4)
-		RETURNING *`, challenge.ChallengeHash, challenge.StaffMemberID, challenge.UserID, challenge.ExpiresAt)
+		INSERT INTO admin_login_challenges (challenge_hash, staff_member_id, expires_at)
+		VALUES ($1, $2, $3)
+		RETURNING *`, challenge.ChallengeHash, challenge.StaffMemberID, challenge.ExpiresAt)
 	return out, err
 }
 
@@ -221,9 +324,9 @@ func (r *Repository) ConsumeLoginChallenge(ctx context.Context, id uuid.UUID) er
 func (r *Repository) CreateSession(ctx context.Context, session *models.Session) (*models.Session, error) {
 	out := &models.Session{}
 	err := r.db.GetContext(ctx, out, `
-		INSERT INTO admin_sessions (staff_member_id, user_id, session_token_hash, mfa_method, ip_address, user_agent, expires_at)
-		VALUES ($1, $2, $3, $4, NULLIF($5, '')::inet, $6, $7)
-		RETURNING *`, session.StaffMemberID, session.UserID, session.SessionTokenHash, session.MFAMethod, session.IPAddress.String, session.UserAgent, session.ExpiresAt)
+		INSERT INTO admin_sessions (staff_member_id, session_token_hash, mfa_method, ip_address, user_agent, expires_at)
+		VALUES ($1, $2, $3, NULLIF($4, '')::inet, $5, $6)
+		RETURNING *`, session.StaffMemberID, session.SessionTokenHash, session.MFAMethod, session.IPAddress.String, session.UserAgent, session.ExpiresAt)
 	return out, err
 }
 
@@ -291,6 +394,13 @@ func NotFound(name string) error {
 
 func NewNullUUID(id uuid.UUID) uuid.NullUUID {
 	return uuid.NullUUID{UUID: id, Valid: id != uuid.Nil}
+}
+
+func nullUUIDValue(id uuid.NullUUID) any {
+	if !id.Valid || id.UUID == uuid.Nil {
+		return nil
+	}
+	return id.UUID
 }
 
 func NewNullString(value string) sql.NullString {

@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"net/mail"
 	"os"
 	"os/signal"
 	"strings"
@@ -21,7 +22,6 @@ import (
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/repository"
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
 	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
-	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -49,7 +49,7 @@ func main() {
 	svc := service.New(cfg, repo, userClient, verificationClient)
 
 	if len(os.Args) > 1 && os.Args[1] == "owner" {
-		if err := runOwnerCLI(context.Background(), repo, userClient, os.Args[2:]); err != nil {
+		if err := runOwnerCLI(context.Background(), repo, os.Args[2:]); err != nil {
 			log.Fatalf("owner command failed: %v", err)
 		}
 		return
@@ -158,111 +158,174 @@ func registerHandlers(
 	}
 }
 
-func runOwnerCLI(ctx context.Context, repo *repository.Repository, userClient *client.UserClient, args []string) error {
+func runOwnerCLI(ctx context.Context, repo *repository.Repository, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: owner grant --user-id UUID | owner revoke --user-id UUID")
+		return fmt.Errorf("usage: owner create --email EMAIL --display-name NAME [--password-stdin] | owner reset-password --email EMAIL [--password-stdin] | owner revoke --email EMAIL")
 	}
 	switch args[0] {
-	case "grant":
-		fs := flag.NewFlagSet("owner grant", flag.ContinueOnError)
-		userID := fs.String("user-id", "", "user id to grant owner access")
+	case "create":
+		fs := flag.NewFlagSet("owner create", flag.ContinueOnError)
+		email := fs.String("email", "", "owner email")
+		displayName := fs.String("display-name", "", "owner display name")
+		passwordStdin := fs.Bool("password-stdin", false, "read password from stdin")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
-		return grantOwner(ctx, repo, userClient, *userID)
+		return createOwner(ctx, repo, *email, *displayName, *passwordStdin)
+	case "reset-password":
+		fs := flag.NewFlagSet("owner reset-password", flag.ContinueOnError)
+		email := fs.String("email", "", "owner email")
+		passwordStdin := fs.Bool("password-stdin", false, "read password from stdin")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		return resetOwnerPassword(ctx, repo, *email, *passwordStdin)
 	case "revoke":
 		fs := flag.NewFlagSet("owner revoke", flag.ContinueOnError)
-		userID := fs.String("user-id", "", "user id to revoke owner access")
+		email := fs.String("email", "", "owner email")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
-		return revokeOwner(ctx, repo, userClient, *userID)
+		return revokeOwner(ctx, repo, *email)
 	default:
 		return fmt.Errorf("unknown owner subcommand %q", args[0])
 	}
 }
 
-func grantOwner(ctx context.Context, repo *repository.Repository, userClient *client.UserClient, rawUserID string) error {
-	userID, err := uuid.Parse(strings.TrimSpace(rawUserID))
-	if err != nil {
-		return fmt.Errorf("invalid user id: %w", err)
+func createOwner(ctx context.Context, repo *repository.Repository, rawEmail, displayName string, passwordStdin bool) error {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if err := validateOwnerEmail(email); err != nil {
+		return err
 	}
-	user, err := userClient.GetUser(ctx, userID.String())
+	password, generated, err := passwordForOwnerCLI(passwordStdin)
 	if err != nil {
 		return err
 	}
-	displayName := strings.TrimSpace(user.GetFirstName() + " " + user.GetLastName())
-	if displayName == "" {
-		displayName = user.GetUsername()
+	passwordHash, err := service.HashPassword(password)
+	if err != nil {
+		return err
 	}
 	staff, err := repo.CreateStaff(ctx, &models.StaffMember{
-		UserID:      userID,
-		Email:       user.GetEmail(),
-		DisplayName: displayName,
-		RoleKey:     models.RoleOwner,
-		Status:      models.StatusActive,
-		MFARequired: true,
+		Email:                 email,
+		DisplayName:           strings.TrimSpace(displayName),
+		RoleKey:               models.RoleOwner,
+		Status:                models.StatusActive,
+		MFARequired:           true,
+		PasswordHash:          passwordHash,
+		PasswordResetRequired: generated,
 	})
 	if err != nil {
 		return err
 	}
-	_, err = userClient.SetUserRole(ctx, &userv1.SetUserRoleRequest{
-		UserId:  userID.String(),
-		NewRole: userv1.UserRole_USER_ROLE_SUPER_ADMIN,
-		Context: &userv1.StaffActorContext{
-			ActorUserId:       userID.String(),
-			ActorRoleSnapshot: models.RoleOwner,
-			ReasonCode:        "owner_cli",
-			Reason:            "owner account granted from admin-service CLI",
-		},
-	})
-	if err != nil {
+	if err := recordOwnerCLIAudit(ctx, repo, staff, "owner.create_cli", "owner account created from admin-service CLI", nil, service.StaffAuditSnapshot(staff)); err != nil {
 		return err
 	}
-	if err := recordOwnerCLIAudit(ctx, repo, staff, "owner.grant_cli", "owner account granted from admin-service CLI", nil, service.StaffAuditSnapshot(staff)); err != nil {
-		return err
+	if generated {
+		fmt.Printf("owner created: staff_id=%s email=%s temporary_password=%s\n", staff.ID, staff.Email, password)
+	} else {
+		fmt.Printf("owner created: staff_id=%s email=%s\n", staff.ID, staff.Email)
 	}
-	log.Printf("owner granted: staff_id=%s user_id=%s", staff.ID, staff.UserID)
 	return nil
 }
 
-func revokeOwner(ctx context.Context, repo *repository.Repository, userClient *client.UserClient, rawUserID string) error {
-	userID, err := uuid.Parse(strings.TrimSpace(rawUserID))
-	if err != nil {
-		return fmt.Errorf("invalid user id: %w", err)
+func resetOwnerPassword(ctx context.Context, repo *repository.Repository, rawEmail string, passwordStdin bool) error {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if err := validateOwnerEmail(email); err != nil {
+		return err
 	}
-	staff, err := repo.GetStaffByUserID(ctx, userID)
+	staff, err := repo.GetStaffByEmail(ctx, email)
+	if err != nil {
+		return err
+	}
+	if staff == nil || staff.RoleKey != models.RoleOwner || staff.Status == models.StatusRevoked {
+		return repository.NotFound("owner")
+	}
+	password, generated, err := passwordForOwnerCLI(passwordStdin)
+	if err != nil {
+		return err
+	}
+	passwordHash, err := service.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	updated, err := repo.UpdateStaffPassword(ctx, staff.ID, passwordHash, generated)
+	if err != nil {
+		return err
+	}
+	if updated == nil {
+		return repository.NotFound("owner")
+	}
+	if err := repo.RevokeStaffSessions(ctx, staff.ID, staff.ID); err != nil {
+		return err
+	}
+	if err := recordOwnerCLIAudit(ctx, repo, updated, "owner.reset_password_cli", "owner password reset from admin-service CLI", service.StaffAuditSnapshot(staff), service.StaffAuditSnapshot(updated)); err != nil {
+		return err
+	}
+	if generated {
+		fmt.Printf("owner password reset: staff_id=%s email=%s temporary_password=%s\n", updated.ID, updated.Email, password)
+	} else {
+		fmt.Printf("owner password reset: staff_id=%s email=%s\n", updated.ID, updated.Email)
+	}
+	return nil
+}
+
+func revokeOwner(ctx context.Context, repo *repository.Repository, rawEmail string) error {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if err := validateOwnerEmail(email); err != nil {
+		return err
+	}
+	staff, err := repo.GetStaffByEmail(ctx, email)
 	if err != nil {
 		return err
 	}
 	if staff == nil || staff.RoleKey != models.RoleOwner {
-		return sql.ErrNoRows
+		return repository.NotFound("owner")
 	}
-	updated, err := repo.UpdateStaffStatus(ctx, staff.ID, models.StatusRevoked, userID)
+	activeOwners, err := repo.CountActiveOwners(ctx)
 	if err != nil {
 		return err
 	}
-	if err := repo.RevokeStaffSessions(ctx, staff.ID, userID); err != nil {
+	if staff.Status == models.StatusActive && activeOwners <= 1 {
+		return fmt.Errorf("cannot revoke the last active owner")
+	}
+	updated, err := repo.UpdateStaffStatus(ctx, staff.ID, models.StatusRevoked, staff.ID)
+	if err != nil {
 		return err
 	}
-	_, err = userClient.SetUserRole(ctx, &userv1.SetUserRoleRequest{
-		UserId:  userID.String(),
-		NewRole: userv1.UserRole_USER_ROLE_USER,
-		Context: &userv1.StaffActorContext{
-			ActorUserId:       userID.String(),
-			ActorRoleSnapshot: models.RoleOwner,
-			ReasonCode:        "owner_cli",
-			Reason:            "owner account revoked from admin-service CLI",
-		},
-	})
-	if err != nil {
+	if err := repo.RevokeStaffSessions(ctx, staff.ID, staff.ID); err != nil {
 		return err
 	}
 	if err := recordOwnerCLIAudit(ctx, repo, staff, "owner.revoke_cli", "owner account revoked from admin-service CLI", service.StaffAuditSnapshot(staff), service.StaffAuditSnapshot(updated)); err != nil {
 		return err
 	}
-	log.Printf("owner revoked: staff_id=%s user_id=%s", staff.ID, staff.UserID)
+	fmt.Printf("owner revoked: staff_id=%s email=%s\n", staff.ID, staff.Email)
 	return nil
+}
+
+func validateOwnerEmail(email string) error {
+	if email == "" {
+		return fmt.Errorf("email is required")
+	}
+	if _, err := mail.ParseAddress(email); err != nil {
+		return fmt.Errorf("invalid email: %w", err)
+	}
+	return nil
+}
+
+func passwordForOwnerCLI(passwordStdin bool) (string, bool, error) {
+	if !passwordStdin {
+		password, err := service.GenerateTemporaryPassword()
+		return password, true, err
+	}
+	raw, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return "", false, err
+	}
+	password := strings.TrimRight(string(raw), "\r\n")
+	if password == "" {
+		return "", false, fmt.Errorf("password stdin was empty")
+	}
+	return password, false, nil
 }
 
 func recordOwnerCLIAudit(ctx context.Context, repo *repository.Repository, staff *models.StaffMember, action, reason string, before, after any) error {
@@ -270,7 +333,7 @@ func recordOwnerCLIAudit(ctx context.Context, repo *repository.Repository, staff
 		return nil
 	}
 	return repo.CreateAuditLog(ctx, &models.AuditLog{
-		ActorUserID:  repository.NewNullUUID(staff.UserID),
+		ActorUserID:  uuid.NullUUID{},
 		ActorStaffID: repository.NewNullUUID(staff.ID),
 		ActorRoleKey: models.RoleOwner,
 		Action:       action,
@@ -281,8 +344,8 @@ func recordOwnerCLIAudit(ctx context.Context, repo *repository.Repository, staff
 		BeforeJSON:   repository.JSON(before),
 		AfterJSON:    repository.JSON(after),
 		Metadata: repository.JSON(map[string]any{
-			"target_user_id": staff.UserID.String(),
-			"cli_managed":    true,
+			"target_email": staff.Email,
+			"cli_managed":  true,
 		}),
 	})
 }

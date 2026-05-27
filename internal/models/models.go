@@ -26,23 +26,28 @@ const (
 )
 
 type StaffMember struct {
-	ID               uuid.UUID     `db:"id"`
-	UserID           uuid.UUID     `db:"user_id"`
-	Email            string        `db:"email"`
-	DisplayName      string        `db:"display_name"`
-	RoleKey          string        `db:"role_key"`
-	Status           string        `db:"status"`
-	Title            string        `db:"title"`
-	Notes            string        `db:"notes"`
-	MFARequired      bool          `db:"mfa_required"`
-	CreatedBy        uuid.NullUUID `db:"created_by"`
-	CreatedAt        time.Time     `db:"created_at"`
-	UpdatedAt        time.Time     `db:"updated_at"`
-	SuspendedAt      sql.NullTime  `db:"suspended_at"`
-	SuspendedBy      uuid.NullUUID `db:"suspended_by"`
-	RevokedAt        sql.NullTime  `db:"revoked_at"`
-	RevokedBy        uuid.NullUUID `db:"revoked_by"`
-	LastAdminLoginAt sql.NullTime  `db:"last_admin_login_at"`
+	ID                    uuid.UUID     `db:"id"`
+	LinkedUserID          uuid.NullUUID `db:"linked_user_id"`
+	Email                 string        `db:"email"`
+	DisplayName           string        `db:"display_name"`
+	RoleKey               string        `db:"role_key"`
+	Status                string        `db:"status"`
+	Title                 string        `db:"title"`
+	Notes                 string        `db:"notes"`
+	MFARequired           bool          `db:"mfa_required"`
+	PasswordHash          string        `db:"password_hash"`
+	PasswordResetRequired bool          `db:"password_reset_required"`
+	PasswordUpdatedAt     sql.NullTime  `db:"password_updated_at"`
+	FailedLoginCount      int           `db:"failed_login_count"`
+	LockedUntil           sql.NullTime  `db:"locked_until"`
+	CreatedBy             uuid.NullUUID `db:"created_by"`
+	CreatedAt             time.Time     `db:"created_at"`
+	UpdatedAt             time.Time     `db:"updated_at"`
+	SuspendedAt           sql.NullTime  `db:"suspended_at"`
+	SuspendedBy           uuid.NullUUID `db:"suspended_by"`
+	RevokedAt             sql.NullTime  `db:"revoked_at"`
+	RevokedBy             uuid.NullUUID `db:"revoked_by"`
+	LastAdminLoginAt      sql.NullTime  `db:"last_admin_login_at"`
 }
 
 type TOTPCredential struct {
@@ -62,7 +67,6 @@ type LoginChallenge struct {
 	ID            uuid.UUID    `db:"id"`
 	ChallengeHash string       `db:"challenge_hash"`
 	StaffMemberID uuid.UUID    `db:"staff_member_id"`
-	UserID        uuid.UUID    `db:"user_id"`
 	ExpiresAt     time.Time    `db:"expires_at"`
 	ConsumedAt    sql.NullTime `db:"consumed_at"`
 	CreatedAt     time.Time    `db:"created_at"`
@@ -71,7 +75,6 @@ type LoginChallenge struct {
 type Session struct {
 	ID               uuid.UUID      `db:"id"`
 	StaffMemberID    uuid.UUID      `db:"staff_member_id"`
-	UserID           uuid.UUID      `db:"user_id"`
 	SessionTokenHash string         `db:"session_token_hash"`
 	MFAMethod        string         `db:"mfa_method"`
 	IPAddress        sql.NullString `db:"ip_address"`

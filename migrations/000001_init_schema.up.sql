@@ -11,7 +11,7 @@ END $$;
 
 CREATE TABLE IF NOT EXISTS admin_staff_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL UNIQUE,
+    linked_user_id UUID UNIQUE,
     email TEXT NOT NULL DEFAULT '',
     display_name TEXT NOT NULL DEFAULT '',
     role_key TEXT NOT NULL CHECK (role_key IN ('owner', 'super_admin', 'admin', 'moderator', 'verification_reviewer', 'support', 'analyst')),
@@ -19,6 +19,11 @@ CREATE TABLE IF NOT EXISTS admin_staff_members (
     title TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     mfa_required BOOLEAN NOT NULL DEFAULT TRUE,
+    password_hash TEXT NOT NULL DEFAULT '',
+    password_reset_required BOOLEAN NOT NULL DEFAULT TRUE,
+    password_updated_at TIMESTAMPTZ,
+    failed_login_count INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_count >= 0),
+    locked_until TIMESTAMPTZ,
     created_by UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -31,6 +36,10 @@ CREATE TABLE IF NOT EXISTS admin_staff_members (
 
 CREATE INDEX IF NOT EXISTS idx_admin_staff_status ON admin_staff_members(status);
 CREATE INDEX IF NOT EXISTS idx_admin_staff_role ON admin_staff_members(role_key);
+CREATE INDEX IF NOT EXISTS idx_admin_staff_linked_user ON admin_staff_members(linked_user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_staff_active_email
+    ON admin_staff_members (LOWER(email))
+    WHERE status <> 'revoked' AND email <> '';
 
 CREATE TABLE IF NOT EXISTS admin_totp_credentials (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -49,7 +58,6 @@ CREATE TABLE IF NOT EXISTS admin_login_challenges (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     challenge_hash TEXT NOT NULL UNIQUE,
     staff_member_id UUID NOT NULL REFERENCES admin_staff_members(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     consumed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -61,7 +69,6 @@ CREATE INDEX IF NOT EXISTS idx_admin_login_challenges_staff
 CREATE TABLE IF NOT EXISTS admin_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     staff_member_id UUID NOT NULL REFERENCES admin_staff_members(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL,
     session_token_hash TEXT NOT NULL UNIQUE,
     mfa_method TEXT NOT NULL DEFAULT 'totp',
     ip_address INET,
@@ -97,7 +104,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_admin_audit_actor_created
-    ON admin_audit_logs(actor_user_id, created_at DESC);
+    ON admin_audit_logs(actor_staff_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_admin_audit_target_created
     ON admin_audit_logs(target_type, target_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_admin_audit_action_created
