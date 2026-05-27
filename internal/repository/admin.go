@@ -365,18 +365,21 @@ func (r *Repository) CreateAuditLog(ctx context.Context, log *models.AuditLog) e
 	if log.Metadata == "" {
 		log.Metadata = "{}"
 	}
-	_, err := r.db.NamedExecContext(ctx, `
+	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO admin_audit_logs (
 			request_id, actor_user_id, actor_staff_id, actor_role_key,
 			action, target_type, target_id, reason_code, reason,
 			before_json, after_json, metadata, ip_address, user_agent
 		)
 		VALUES (
-			:request_id, :actor_user_id, :actor_staff_id, :actor_role_key,
-			:action, :target_type, :target_id, :reason_code, :reason,
-			CAST(:before_json AS jsonb), CAST(:after_json AS jsonb), CAST(:metadata AS jsonb),
-			NULLIF(:ip_address, '')::inet, :user_agent
-		)`, log)
+			$1, $2, $3, $4,
+			$5, $6, $7, $8, $9,
+			CAST($10 AS jsonb), CAST($11 AS jsonb), CAST($12 AS jsonb),
+			CAST(NULLIF($13, '') AS inet), $14
+		)`,
+		log.RequestID, nullUUIDValue(log.ActorUserID), nullUUIDValue(log.ActorStaffID), log.ActorRoleKey,
+		log.Action, log.TargetType, log.TargetID, log.ReasonCode, log.Reason,
+		log.BeforeJSON, log.AfterJSON, log.Metadata, log.IPAddress.String, log.UserAgent)
 	return err
 }
 
