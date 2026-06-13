@@ -134,6 +134,7 @@ func registerHandlers(
 	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient))
 	gigPath, gigHandler := adminv1connect.NewAdminGigServiceHandler(handler.NewGigHandler(svc, gigClient))
 	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, gigClient, verificationClient))
+	appPath, appHandler := adminv1connect.NewAdminAppUpdateServiceHandler(handler.NewAppHandler(svc, userClient))
 
 	mux.Handle(sessionPath, sessionHandler)
 	mux.Handle(staffPath, staffHandler)
@@ -142,6 +143,7 @@ func registerHandlers(
 	mux.Handle(contentPath, contentHandler)
 	mux.Handle(gigPath, gigHandler)
 	mux.Handle(metricsPath, metricsHandler)
+	mux.Handle(appPath, appHandler)
 
 	if cfg.Service.EnableReflection {
 		reflector := grpcreflect.NewStaticReflector(
@@ -152,6 +154,7 @@ func registerHandlers(
 			adminv1connect.AdminContentServiceName,
 			adminv1connect.AdminGigServiceName,
 			adminv1connect.AdminMetricsServiceName,
+			adminv1connect.AdminAppUpdateServiceName,
 		)
 		mux.Handle(grpcreflect.NewHandlerV1(reflector))
 		mux.Handle(grpcreflect.NewHandlerV1Alpha(reflector))

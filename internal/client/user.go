@@ -74,6 +74,26 @@ func (c *UserClient) GetStatsForStaff(ctx context.Context) (*userv1.GetUserStats
 	return resp.Msg, nil
 }
 
+func (c *UserClient) GetAppUpdatePolicies(ctx context.Context) (*userv1.GetAppUpdatePoliciesResponse, error) {
+	req := connect.NewRequest(&userv1.GetAppUpdatePoliciesRequest{})
+	c.decorate(req)
+	resp, err := c.client.GetAppUpdatePolicies(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *UserClient) UpsertAppUpdatePolicy(ctx context.Context, reqMsg *userv1.UpsertAppUpdatePolicyRequest) (*userv1.UpsertAppUpdatePolicyResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.UpsertAppUpdatePolicy(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *UserClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }
