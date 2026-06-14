@@ -132,8 +132,8 @@ func registerHandlers(
 
 	sessionPath, sessionHandler := adminv1connect.NewAdminSessionServiceHandler(handler.NewSessionHandler(svc))
 	staffPath, staffHandler := adminv1connect.NewAdminStaffServiceHandler(handler.NewStaffHandler(svc, repo))
-	userPath, userHandler := adminv1connect.NewAdminUserServiceHandler(handler.NewUserHandler(svc, userClient, contentClient, gigClient, verificationClient))
-	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient, userClient))
+	userPath, userHandler := adminv1connect.NewAdminUserServiceHandler(handler.NewUserHandler(svc, userClient, contentClient, gigClient, verificationClient, mediaProxy))
+	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient, userClient, mediaProxy))
 	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient, userClient, mediaProxy))
 	gigPath, gigHandler := adminv1connect.NewAdminGigServiceHandler(handler.NewGigHandler(svc, gigClient, userClient, contentClient, mediaProxy))
 	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, gigClient, verificationClient))

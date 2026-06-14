@@ -58,7 +58,7 @@ func (h *GigHandler) ListGigs(ctx context.Context, req *connect.Request[adminv1.
 	return connect.NewResponse(&adminv1.ListGigsResponse{
 		Gigs:       out,
 		Pagination: resp.GetPagination(),
-		Users:      resolveUserIdentities(ctx, h.userClient, ids),
+		Users:      resolveUserIdentities(ctx, h.userClient, h.media, ids),
 	}), nil
 }
 

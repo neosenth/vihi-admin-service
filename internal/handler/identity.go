@@ -12,7 +12,7 @@ import (
 // identities (username + name) for admin tables. Duplicates and blanks are
 // dropped. A downstream failure returns nil so the caller's list still renders
 // (rows fall back to the raw id client-side).
-func resolveUserIdentities(ctx context.Context, userClient *client.UserClient, ids []string) []*adminv1.AdminUserIdentity {
+func resolveUserIdentities(ctx context.Context, userClient *client.UserClient, media *MediaProxy, ids []string) []*adminv1.AdminUserIdentity {
 	seen := make(map[string]struct{}, len(ids))
 	unique := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -42,7 +42,7 @@ func resolveUserIdentities(ctx context.Context, userClient *client.UserClient, i
 			UserId:      u.GetId(),
 			Username:    u.GetUsername(),
 			DisplayName: strings.TrimSpace(u.GetFirstName() + " " + u.GetLastName()),
-			AvatarUrl:   u.GetAvatarUrl(),
+			AvatarUrl:   media.RewriteURL(u.GetAvatarUrl()),
 		})
 	}
 	return out

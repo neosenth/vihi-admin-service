@@ -18,6 +18,7 @@ type UserHandler struct {
 	contentClient      *client.ContentClient
 	gigClient          *client.GigClient
 	verificationClient *client.VerificationClient
+	media              *MediaProxy
 }
 
 func NewUserHandler(
@@ -26,6 +27,7 @@ func NewUserHandler(
 	contentClient *client.ContentClient,
 	gigClient *client.GigClient,
 	verificationClient *client.VerificationClient,
+	media *MediaProxy,
 ) *UserHandler {
 	return &UserHandler{
 		service:            svc,
@@ -33,6 +35,7 @@ func NewUserHandler(
 		contentClient:      contentClient,
 		gigClient:          gigClient,
 		verificationClient: verificationClient,
+		media:              media,
 	}
 }
 
@@ -56,8 +59,12 @@ func (h *UserHandler) ListUsers(ctx context.Context, req *connect.Request[adminv
 	if err != nil {
 		return nil, toConnectError(err)
 	}
+	users := resp.GetUsers()
+	for _, u := range users {
+		u.AvatarUrl = h.media.RewriteURL(u.GetAvatarUrl())
+	}
 	return connect.NewResponse(&adminv1.ListUsersResponse{
-		Users:      resp.GetUsers(),
+		Users:      users,
 		Pagination: resp.GetPagination(),
 	}), nil
 }
@@ -74,6 +81,7 @@ func (h *UserHandler) GetUserDetail(ctx context.Context, req *connect.Request[ad
 	if err != nil {
 		return nil, toConnectError(err)
 	}
+	user.AvatarUrl = h.media.RewriteURL(user.GetAvatarUrl())
 	detail := &adminv1.AdminUserDetail{User: user}
 	// Best-effort enrichment: a downstream failure must not block the core detail.
 	if summary, sErr := h.verificationClient.GetSummary(ctx, req.Msg.GetUserId()); sErr == nil {

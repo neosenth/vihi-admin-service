@@ -16,10 +16,11 @@ type VerificationHandler struct {
 	service    *service.Service
 	client     *client.VerificationClient
 	userClient *client.UserClient
+	media      *MediaProxy
 }
 
-func NewVerificationHandler(svc *service.Service, verificationClient *client.VerificationClient, userClient *client.UserClient) *VerificationHandler {
-	return &VerificationHandler{service: svc, client: verificationClient, userClient: userClient}
+func NewVerificationHandler(svc *service.Service, verificationClient *client.VerificationClient, userClient *client.UserClient, media *MediaProxy) *VerificationHandler {
+	return &VerificationHandler{service: svc, client: verificationClient, userClient: userClient, media: media}
 }
 
 var _ adminv1connect.AdminVerificationServiceHandler = (*VerificationHandler)(nil)
@@ -48,7 +49,7 @@ func (h *VerificationHandler) ListVerificationAttempts(ctx context.Context, req 
 	return connect.NewResponse(&adminv1.ListVerificationAttemptsResponse{
 		Attempts:   resp.GetAttempts(),
 		Pagination: resp.GetPagination(),
-		Users:      resolveUserIdentities(ctx, h.userClient, ids),
+		Users:      resolveUserIdentities(ctx, h.userClient, h.media, ids),
 	}), nil
 }
 

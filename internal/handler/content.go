@@ -56,7 +56,7 @@ func (h *ContentHandler) ListContent(ctx context.Context, req *connect.Request[a
 	return connect.NewResponse(&adminv1.ListContentResponse{
 		Content:    out,
 		Pagination: resp.GetPagination(),
-		Users:      resolveUserIdentities(ctx, h.userClient, ids),
+		Users:      resolveUserIdentities(ctx, h.userClient, h.media, ids),
 	}), nil
 }
 
