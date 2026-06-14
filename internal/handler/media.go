@@ -114,10 +114,38 @@ func (p *MediaProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	// Rewrite HLS playlists so any absolute CDN URLs point back through this
+	// same-origin proxy (relative URIs already resolve against /cdn). Playlists
+	// are tiny, so buffering them is cheap; everything else streams.
+	if r.Method == http.MethodGet && resp.StatusCode == http.StatusOK && strings.HasSuffix(strings.ToLower(key), ".m3u8") {
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		if err != nil {
+			http.Error(w, "playlist read failed", http.StatusBadGateway)
+			return
+		}
+		rewritten := p.rewritePlaylist(body)
+		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(rewritten)))
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(rewritten)
+		return
+	}
+
 	w.WriteHeader(resp.StatusCode)
 	if r.Method != http.MethodHead {
 		_, _ = io.Copy(w, resp.Body)
 	}
+}
+
+// rewritePlaylist replaces absolute CDN media URLs in an HLS playlist with the
+// same-origin /cdn path so child playlists, segments, keys and maps load through
+// this proxy. Relative URIs are left untouched (they resolve correctly already).
+func (p *MediaProxy) rewritePlaylist(body []byte) []byte {
+	s := string(body)
+	for _, scheme := range []string{"https://", "http://"} {
+		s = strings.ReplaceAll(s, scheme+p.cdnDomain+"/", "/cdn/")
+	}
+	return []byte(s)
 }
 
 // mintMediaToken builds an HS256 JWT ({iat, exp}) matching the CDN auth worker's
