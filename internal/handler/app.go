@@ -73,7 +73,6 @@ func (h *AppHandler) UpdateAppUpdatePolicy(ctx context.Context, req *connect.Req
 			"min_build":    in.GetMinBuild(),
 			"latest_build": in.GetLatestBuild(),
 			"force_update": in.GetForceUpdate(),
-			"store_url":    in.GetStoreUrl(),
 		},
 	}); err != nil {
 		return nil, toConnectError(err)
