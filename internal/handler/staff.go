@@ -105,6 +105,23 @@ func (h *StaffHandler) SuspendStaff(ctx context.Context, req *connect.Request[ad
 	return connect.NewResponse(&adminv1.SuspendStaffResponse{Staff: staffToProto(staff)}), nil
 }
 
+func (h *StaffHandler) ReinstateStaff(ctx context.Context, req *connect.Request[adminv1.ReinstateStaffRequest]) (*connect.Response[adminv1.ReinstateStaffResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	id, err := parseUUID(req.Msg.GetStaffMemberId(), "staff_member_id")
+	if err != nil {
+		return nil, err
+	}
+	reasonCode, reason, requestID := mutationParts(req.Msg.GetReason())
+	staff, err := h.service.ChangeStaffStatus(ctx, auth.Staff, id, models.StatusActive, reasonCode, reason, requestID)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.ReinstateStaffResponse{Staff: staffToProto(staff)}), nil
+}
+
 func (h *StaffHandler) RevokeStaffAccess(ctx context.Context, req *connect.Request[adminv1.RevokeStaffAccessRequest]) (*connect.Response[adminv1.RevokeStaffAccessResponse], error) {
 	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
 	if err != nil {

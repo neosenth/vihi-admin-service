@@ -12,6 +12,8 @@ git.xsenth.com/neosenth/vihi-gen-go v0.0.180 h1:tyznnh1ZmREd/c/ERYIBT/AIRNXSb4ZC
 git.xsenth.com/neosenth/vihi-gen-go v0.0.180/go.mod h1:Tv+UubQXcT2nXmIVq/Xo7QwLOTJq45eNUyTz5MRcyfc=
 git.xsenth.com/neosenth/vihi-gen-go v0.0.181 h1:ql3P8NStEWTXBfAbVRlvCCtLpuouYL26t2EXfsGS1HU=
 git.xsenth.com/neosenth/vihi-gen-go v0.0.181/go.mod h1:Tv+UubQXcT2nXmIVq/Xo7QwLOTJq45eNUyTz5MRcyfc=
+git.xsenth.com/neosenth/vihi-gen-go v0.0.182 h1:n+oku4qASGELhg31XPTma52D4n/XE4d8dFUBdTx3yl0=
+git.xsenth.com/neosenth/vihi-gen-go v0.0.182/go.mod h1:Tv+UubQXcT2nXmIVq/Xo7QwLOTJq45eNUyTz5MRcyfc=
 github.com/DATA-DOG/go-sqlmock v1.5.2 h1:OcvFkGmslmlZibjAjaHm3L//6LiuBgolP7OputlJIzU=
 github.com/DATA-DOG/go-sqlmock v1.5.2/go.mod h1:88MAG/4G7SMwSE3CeA0ZKzrT5CiOU3OJ+JlNzwDqpNU=
 github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc h1:biVzkmvwrH8WK8raXaxBx6fRVTlJILwEwQGL1I/ByEI=

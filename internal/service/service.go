@@ -484,6 +484,10 @@ func (s *Service) ChangeStaffStatus(ctx context.Context, actor *models.StaffMemb
 	if target.RoleKey == models.RoleOwner {
 		return nil, ErrPermissionDenied
 	}
+	// Revocation is terminal: a revoked staff member cannot be reinstated.
+	if status == models.StatusActive && target.Status == models.StatusRevoked {
+		return nil, fmt.Errorf("%w: revoked staff access cannot be reinstated", ErrInvalidArgument)
+	}
 	updated, err := s.repo.UpdateStaffStatus(ctx, staffID, status, actor.ID)
 	if err != nil {
 		return nil, err
@@ -495,6 +499,9 @@ func (s *Service) ChangeStaffStatus(ctx context.Context, actor *models.StaffMemb
 		_ = s.repo.RevokeStaffSessions(ctx, staffID, actor.ID)
 	}
 	action := "staff.update_status"
+	if status == models.StatusActive {
+		action = "staff.reinstate"
+	}
 	if status == models.StatusSuspended {
 		action = "staff.suspend"
 	}
