@@ -74,6 +74,16 @@ func (c *VerificationClient) RevokeUserVerification(ctx context.Context, msg *ve
 	return resp.Msg, nil
 }
 
+func (c *VerificationClient) RevokeAllUserVerifications(ctx context.Context, msg *verificationv1.RevokeAllUserVerificationsRequest) (*verificationv1.RevokeAllUserVerificationsResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.RevokeAllUserVerifications(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *VerificationClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }

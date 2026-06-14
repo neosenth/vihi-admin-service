@@ -151,3 +151,46 @@ func (h *VerificationHandler) RevokeVerification(ctx context.Context, req *conne
 	}
 	return connect.NewResponse(&adminv1.RevokeVerificationResponse{Summary: resp.GetSummary()}), nil
 }
+
+func (h *VerificationHandler) RevokeAllVerifications(ctx context.Context, req *connect.Request[adminv1.RevokeAllVerificationsRequest]) (*connect.Response[adminv1.RevokeAllVerificationsResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleVerificationReviewer); err != nil {
+		return nil, toConnectError(err)
+	}
+	reasonCode, reason, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.client.RevokeAllUserVerifications(ctx, &verificationv1.RevokeAllUserVerificationsRequest{
+		UserId: req.Msg.GetUserId(),
+		Context: &verificationv1.StaffMutationContext{
+			ActorStaffId:      auth.Staff.ID.String(),
+			ActorEmail:        auth.Staff.Email,
+			ActorDisplayName:  auth.Staff.DisplayName,
+			ActorRoleSnapshot: auth.Staff.RoleKey,
+			ReasonCode:        reasonCode,
+			Reason:            reason,
+			RequestId:         requestID,
+		},
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     "verification.revoke_all",
+		TargetType: "user_verification",
+		TargetID:   req.Msg.GetUserId(),
+		ReasonCode: reasonCode,
+		Reason:     reason,
+		After: map[string]any{
+			"selfie_status":        resp.GetSummary().GetSelfieStatus().String(),
+			"government_id_status": resp.GetSummary().GetGovernmentIdStatus().String(),
+			"badge_state":          resp.GetSummary().GetBadgeState().String(),
+			"revoked":              true,
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.RevokeAllVerificationsResponse{Summary: resp.GetSummary()}), nil
+}

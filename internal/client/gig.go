@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
+	commonv1 "git.xsenth.com/neosenth/vihi-gen-go/common/v1"
 	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/gig/v1/gigv1connect"
 )
@@ -62,6 +63,21 @@ func (c *GigClient) GetStatsForStaff(ctx context.Context) (*gigv1.GetGigStatsFor
 		return nil, err
 	}
 	return resp.Msg, nil
+}
+
+// CountByUser returns how many gigs belong to a user (as client), using a
+// minimal page-size-1 review listing and reading the total from pagination.
+func (c *GigClient) CountByUser(ctx context.Context, userID string) (int64, error) {
+	req := connect.NewRequest(&gigv1.ListGigsForReviewRequest{
+		UserId:     userID,
+		Pagination: &commonv1.PaginationRequest{Page: 1, PageSize: 1},
+	})
+	c.decorate(req)
+	resp, err := c.client.ListGigsForReview(ctx, req)
+	if err != nil {
+		return 0, err
+	}
+	return resp.Msg.GetPagination().GetTotalItems(), nil
 }
 
 func (c *GigClient) decorate(req connect.AnyRequest) {

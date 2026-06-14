@@ -15,13 +15,25 @@ import (
 type UserHandler struct {
 	service            *service.Service
 	userClient         *client.UserClient
-	verificationClient interface {
-		GetSummary(context.Context, string) (any, error)
-	}
+	contentClient      *client.ContentClient
+	gigClient          *client.GigClient
+	verificationClient *client.VerificationClient
 }
 
-func NewUserHandler(svc *service.Service, userClient *client.UserClient) *UserHandler {
-	return &UserHandler{service: svc, userClient: userClient}
+func NewUserHandler(
+	svc *service.Service,
+	userClient *client.UserClient,
+	contentClient *client.ContentClient,
+	gigClient *client.GigClient,
+	verificationClient *client.VerificationClient,
+) *UserHandler {
+	return &UserHandler{
+		service:            svc,
+		userClient:         userClient,
+		contentClient:      contentClient,
+		gigClient:          gigClient,
+		verificationClient: verificationClient,
+	}
 }
 
 var _ adminv1connect.AdminUserServiceHandler = (*UserHandler)(nil)
@@ -62,9 +74,18 @@ func (h *UserHandler) GetUserDetail(ctx context.Context, req *connect.Request[ad
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&adminv1.GetUserDetailResponse{
-		Detail: &adminv1.AdminUserDetail{User: user},
-	}), nil
+	detail := &adminv1.AdminUserDetail{User: user}
+	// Best-effort enrichment: a downstream failure must not block the core detail.
+	if summary, sErr := h.verificationClient.GetSummary(ctx, req.Msg.GetUserId()); sErr == nil {
+		detail.VerificationSummary = summary
+	}
+	if count, cErr := h.contentClient.CountByCreator(ctx, req.Msg.GetUserId()); cErr == nil {
+		detail.ContentCount = count
+	}
+	if count, gErr := h.gigClient.CountByUser(ctx, req.Msg.GetUserId()); gErr == nil {
+		detail.GigCount = count
+	}
+	return connect.NewResponse(&adminv1.GetUserDetailResponse{Detail: detail}), nil
 }
 
 func (h *UserHandler) BanUser(ctx context.Context, req *connect.Request[adminv1.BanUserRequest]) (*connect.Response[adminv1.BanUserResponse], error) {

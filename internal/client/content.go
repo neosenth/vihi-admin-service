@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
+	commonv1 "git.xsenth.com/neosenth/vihi-gen-go/common/v1"
 	contentv1 "git.xsenth.com/neosenth/vihi-gen-go/content/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/content/v1/contentv1connect"
 )
@@ -62,6 +63,21 @@ func (c *ContentClient) GetStatsForStaff(ctx context.Context) (*contentv1.GetCon
 		return nil, err
 	}
 	return resp.Msg, nil
+}
+
+// CountByCreator returns how many content items a creator has, using a minimal
+// page-size-1 review listing and reading the total from pagination.
+func (c *ContentClient) CountByCreator(ctx context.Context, creatorID string) (int64, error) {
+	req := connect.NewRequest(&contentv1.ListContentForReviewRequest{
+		CreatorId:  creatorID,
+		Pagination: &commonv1.PaginationRequest{Page: 1, PageSize: 1},
+	})
+	c.decorate(req)
+	resp, err := c.client.ListContentForReview(ctx, req)
+	if err != nil {
+		return 0, err
+	}
+	return resp.Msg.GetPagination().GetTotalItems(), nil
 }
 
 func (c *ContentClient) decorate(req connect.AnyRequest) {
