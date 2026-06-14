@@ -127,12 +127,15 @@ func registerHandlers(
 	verificationClient *client.VerificationClient,
 	cfg *config.Config,
 ) {
+	mediaProxy := handler.NewMediaProxy(cfg.Media.CDNDomain, cfg.Media.AuthSecret)
+	mux.Handle("/cdn/", mediaProxy)
+
 	sessionPath, sessionHandler := adminv1connect.NewAdminSessionServiceHandler(handler.NewSessionHandler(svc))
 	staffPath, staffHandler := adminv1connect.NewAdminStaffServiceHandler(handler.NewStaffHandler(svc, repo))
 	userPath, userHandler := adminv1connect.NewAdminUserServiceHandler(handler.NewUserHandler(svc, userClient, contentClient, gigClient, verificationClient))
-	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient))
-	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient))
-	gigPath, gigHandler := adminv1connect.NewAdminGigServiceHandler(handler.NewGigHandler(svc, gigClient))
+	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient, userClient))
+	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient, userClient, mediaProxy))
+	gigPath, gigHandler := adminv1connect.NewAdminGigServiceHandler(handler.NewGigHandler(svc, gigClient, userClient, contentClient, mediaProxy))
 	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, gigClient, verificationClient))
 	appPath, appHandler := adminv1connect.NewAdminAppUpdateServiceHandler(handler.NewAppHandler(svc, userClient))
 

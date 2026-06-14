@@ -16,6 +16,7 @@ type Config struct {
 	Database DatabaseConfig
 	Admin    AdminConfig
 	Internal InternalConfig
+	Media    MediaConfig
 }
 
 type ServiceConfig struct {
@@ -61,6 +62,14 @@ type InternalConfig struct {
 	VerificationServiceURL string
 }
 
+// MediaConfig configures the same-origin /cdn media proxy: admin-service mints a
+// short-lived CDN token and reverse-proxies media from the auth-gated CDN so the
+// console can display thumbnails and play HLS without cross-origin/cookie issues.
+type MediaConfig struct {
+	CDNDomain  string // e.g. media.vihi.neosenth.com (no scheme)
+	AuthSecret string // HS256 secret shared with the CDN auth worker
+}
+
 func Load() (*Config, error) {
 	key, err := loadEncryptionKey()
 	if err != nil {
@@ -104,6 +113,10 @@ func Load() (*Config, error) {
 			ContentServiceBaseURL:  strings.TrimRight(getenv("CONTENT_SERVICE_BASE_URL", "http://localhost:8016"), "/"),
 			GigServiceBaseURL:      strings.TrimRight(getenv("GIG_SERVICE_BASE_URL", "http://localhost:8011"), "/"),
 			VerificationServiceURL: strings.TrimRight(getenv("VERIFICATION_SERVICE_BASE_URL", "http://localhost:8022"), "/"),
+		},
+		Media: MediaConfig{
+			CDNDomain:  strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(getenv("MEDIA_CDN_DOMAIN", ""), "https://"), "http://")),
+			AuthSecret: getenv("MEDIA_CDN_AUTH_SECRET", ""),
 		},
 	}
 	return cfg, nil

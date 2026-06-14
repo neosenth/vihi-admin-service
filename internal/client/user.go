@@ -34,6 +34,16 @@ func (c *UserClient) GetUser(ctx context.Context, userID string) (*userv1.Intern
 	return resp.Msg.GetUser(), nil
 }
 
+func (c *UserClient) GetUsersBatch(ctx context.Context, ids []string) ([]*userv1.InternalUser, error) {
+	req := connect.NewRequest(&userv1.GetUsersBatchRequest{Ids: ids})
+	c.decorate(req)
+	resp, err := c.client.GetUsersBatch(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetUsers(), nil
+}
+
 func (c *UserClient) ListUsersForStaff(ctx context.Context, reqMsg *userv1.ListUsersForStaffRequest) (*userv1.ListUsersForStaffResponse, error) {
 	req := connect.NewRequest(reqMsg)
 	c.decorate(req)

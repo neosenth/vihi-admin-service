@@ -13,12 +13,13 @@ import (
 )
 
 type VerificationHandler struct {
-	service *service.Service
-	client  *client.VerificationClient
+	service    *service.Service
+	client     *client.VerificationClient
+	userClient *client.UserClient
 }
 
-func NewVerificationHandler(svc *service.Service, verificationClient *client.VerificationClient) *VerificationHandler {
-	return &VerificationHandler{service: svc, client: verificationClient}
+func NewVerificationHandler(svc *service.Service, verificationClient *client.VerificationClient, userClient *client.UserClient) *VerificationHandler {
+	return &VerificationHandler{service: svc, client: verificationClient, userClient: userClient}
 }
 
 var _ adminv1connect.AdminVerificationServiceHandler = (*VerificationHandler)(nil)
@@ -40,7 +41,15 @@ func (h *VerificationHandler) ListVerificationAttempts(ctx context.Context, req 
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&adminv1.ListVerificationAttemptsResponse{Attempts: resp.GetAttempts(), Pagination: resp.GetPagination()}), nil
+	ids := make([]string, 0, len(resp.GetAttempts()))
+	for _, a := range resp.GetAttempts() {
+		ids = append(ids, a.GetUserId())
+	}
+	return connect.NewResponse(&adminv1.ListVerificationAttemptsResponse{
+		Attempts:   resp.GetAttempts(),
+		Pagination: resp.GetPagination(),
+		Users:      resolveUserIdentities(ctx, h.userClient, ids),
+	}), nil
 }
 
 func (h *VerificationHandler) GetVerificationAttempt(ctx context.Context, req *connect.Request[adminv1.GetVerificationAttemptRequest]) (*connect.Response[adminv1.GetVerificationAttemptResponse], error) {

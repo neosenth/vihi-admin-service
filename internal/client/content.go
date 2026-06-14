@@ -35,6 +35,18 @@ func (c *ContentClient) ListForReview(ctx context.Context, msg *contentv1.ListCo
 	return resp.Msg, nil
 }
 
+// BatchGetByIds resolves full content (incl. hero media) for a set of content
+// ids — used to attach thumbnails to gig rows.
+func (c *ContentClient) BatchGetByIds(ctx context.Context, contentIDs []string) ([]*contentv1.Content, error) {
+	req := connect.NewRequest(&contentv1.BatchGetContentsByIdsRequest{ContentIds: contentIDs})
+	c.decorate(req)
+	resp, err := c.client.BatchGetContentsByIds(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetItems(), nil
+}
+
 func (c *ContentClient) GetForReview(ctx context.Context, contentID string) (*contentv1.ContentForReview, error) {
 	req := connect.NewRequest(&contentv1.GetContentForReviewRequest{ContentId: contentID})
 	c.decorate(req)

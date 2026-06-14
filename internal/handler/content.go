@@ -14,12 +14,14 @@ import (
 )
 
 type ContentHandler struct {
-	service *service.Service
-	client  *client.ContentClient
+	service    *service.Service
+	client     *client.ContentClient
+	userClient *client.UserClient
+	media      *MediaProxy
 }
 
-func NewContentHandler(svc *service.Service, contentClient *client.ContentClient) *ContentHandler {
-	return &ContentHandler{service: svc, client: contentClient}
+func NewContentHandler(svc *service.Service, contentClient *client.ContentClient, userClient *client.UserClient, media *MediaProxy) *ContentHandler {
+	return &ContentHandler{service: svc, client: contentClient, userClient: userClient, media: media}
 }
 
 var _ adminv1connect.AdminContentServiceHandler = (*ContentHandler)(nil)
@@ -43,10 +45,19 @@ func (h *ContentHandler) ListContent(ctx context.Context, req *connect.Request[a
 		return nil, toConnectError(err)
 	}
 	out := make([]*adminv1.AdminContent, 0, len(resp.GetItems()))
+	ids := make([]string, 0, len(resp.GetItems()))
 	for _, item := range resp.GetItems() {
-		out = append(out, contentForReviewToAdmin(item))
+		admin := contentForReviewToAdmin(item)
+		admin.ThumbnailUrl = h.media.RewriteURL(admin.GetThumbnailUrl())
+		admin.HlsUrl = h.media.RewriteURL(admin.GetHlsUrl())
+		out = append(out, admin)
+		ids = append(ids, admin.GetCreatorId())
 	}
-	return connect.NewResponse(&adminv1.ListContentResponse{Content: out, Pagination: resp.GetPagination()}), nil
+	return connect.NewResponse(&adminv1.ListContentResponse{
+		Content:    out,
+		Pagination: resp.GetPagination(),
+		Users:      resolveUserIdentities(ctx, h.userClient, ids),
+	}), nil
 }
 
 func (h *ContentHandler) GetContentDetail(ctx context.Context, req *connect.Request[adminv1.GetContentDetailRequest]) (*connect.Response[adminv1.GetContentDetailResponse], error) {
@@ -61,7 +72,10 @@ func (h *ContentHandler) GetContentDetail(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&adminv1.GetContentDetailResponse{Content: contentForReviewToAdmin(content)}), nil
+	admin := contentForReviewToAdmin(content)
+	admin.ThumbnailUrl = h.media.RewriteURL(admin.GetThumbnailUrl())
+	admin.HlsUrl = h.media.RewriteURL(admin.GetHlsUrl())
+	return connect.NewResponse(&adminv1.GetContentDetailResponse{Content: admin}), nil
 }
 
 func (h *ContentHandler) HideContent(ctx context.Context, req *connect.Request[adminv1.HideContentRequest]) (*connect.Response[adminv1.HideContentResponse], error) {

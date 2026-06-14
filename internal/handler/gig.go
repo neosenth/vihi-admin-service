@@ -13,12 +13,15 @@ import (
 )
 
 type GigHandler struct {
-	service *service.Service
-	client  *client.GigClient
+	service       *service.Service
+	client        *client.GigClient
+	userClient    *client.UserClient
+	contentClient *client.ContentClient
+	media         *MediaProxy
 }
 
-func NewGigHandler(svc *service.Service, gigClient *client.GigClient) *GigHandler {
-	return &GigHandler{service: svc, client: gigClient}
+func NewGigHandler(svc *service.Service, gigClient *client.GigClient, userClient *client.UserClient, contentClient *client.ContentClient, media *MediaProxy) *GigHandler {
+	return &GigHandler{service: svc, client: gigClient, userClient: userClient, contentClient: contentClient, media: media}
 }
 
 var _ adminv1connect.AdminGigServiceHandler = (*GigHandler)(nil)
@@ -41,10 +44,47 @@ func (h *GigHandler) ListGigs(ctx context.Context, req *connect.Request[adminv1.
 		return nil, toConnectError(err)
 	}
 	out := make([]*adminv1.AdminGig, 0, len(resp.GetGigs()))
+	ids := make([]string, 0, len(resp.GetGigs()))
+	contentIDs := make([]string, 0, len(resp.GetGigs()))
 	for _, gig := range resp.GetGigs() {
-		out = append(out, gigForReviewToAdmin(gig))
+		admin := gigForReviewToAdmin(gig)
+		out = append(out, admin)
+		ids = append(ids, admin.GetClientId())
+		if admin.GetContentId() != "" {
+			contentIDs = append(contentIDs, admin.GetContentId())
+		}
 	}
-	return connect.NewResponse(&adminv1.ListGigsResponse{Gigs: out, Pagination: resp.GetPagination()}), nil
+	h.attachGigThumbnails(ctx, out, contentIDs)
+	return connect.NewResponse(&adminv1.ListGigsResponse{
+		Gigs:       out,
+		Pagination: resp.GetPagination(),
+		Users:      resolveUserIdentities(ctx, h.userClient, ids),
+	}), nil
+}
+
+// attachGigThumbnails best-effort resolves each gig's content hero-media
+// thumbnail (rewritten to the same-origin /cdn proxy). A downstream failure
+// leaves thumbnails empty rather than failing the list.
+func (h *GigHandler) attachGigThumbnails(ctx context.Context, gigs []*adminv1.AdminGig, contentIDs []string) {
+	if len(contentIDs) == 0 {
+		return
+	}
+	contents, err := h.contentClient.BatchGetByIds(ctx, contentIDs)
+	if err != nil {
+		return
+	}
+	thumbByContent := make(map[string]string, len(contents))
+	for _, c := range contents {
+		if c == nil {
+			continue
+		}
+		thumbByContent[c.GetContentId()] = c.GetHeroMedia().GetThumbnailUrl()
+	}
+	for _, g := range gigs {
+		if raw := thumbByContent[g.GetContentId()]; raw != "" {
+			g.ThumbnailUrl = h.media.RewriteURL(raw)
+		}
+	}
 }
 
 func (h *GigHandler) GetGigDetail(ctx context.Context, req *connect.Request[adminv1.GetGigDetailRequest]) (*connect.Response[adminv1.GetGigDetailResponse], error) {
