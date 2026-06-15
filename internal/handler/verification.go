@@ -58,7 +58,10 @@ func (h *VerificationHandler) GetVerificationAttempt(ctx context.Context, req *c
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleVerificationReviewer, models.RoleSupport); err != nil {
+	// This returns raw biometric evidence (selfie image/video, Aadhaar portrait,
+	// Digio payloads), so it is restricted to admin-tier roles and the verification
+	// reviewer — Support can see attempt lists/status but not the underlying media.
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleVerificationReviewer); err != nil {
 		return nil, toConnectError(err)
 	}
 	inspection, err := h.client.GetAttempt(ctx, req.Msg.GetAttemptId())
