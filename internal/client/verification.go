@@ -44,14 +44,14 @@ func (c *VerificationClient) ListAttempts(ctx context.Context, msg *verification
 	return resp.Msg, nil
 }
 
-func (c *VerificationClient) GetAttempt(ctx context.Context, attemptID string) (*verificationv1.VerificationAttempt, error) {
+func (c *VerificationClient) GetAttempt(ctx context.Context, attemptID string) (*verificationv1.GetVerificationAttemptForReviewResponse, error) {
 	req := connect.NewRequest(&verificationv1.GetVerificationAttemptForReviewRequest{AttemptId: attemptID})
 	c.decorate(req)
 	resp, err := c.client.GetVerificationAttemptForReview(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	return resp.Msg.GetAttempt(), nil
+	return resp.Msg, nil
 }
 
 func (c *VerificationClient) ApplyManualReviewDecision(ctx context.Context, msg *verificationv1.ApplyManualReviewDecisionRequest) (*verificationv1.ApplyManualReviewDecisionResponse, error) {

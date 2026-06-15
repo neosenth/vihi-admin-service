@@ -61,11 +61,16 @@ func (h *VerificationHandler) GetVerificationAttempt(ctx context.Context, req *c
 	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleVerificationReviewer, models.RoleSupport); err != nil {
 		return nil, toConnectError(err)
 	}
-	attempt, err := h.client.GetAttempt(ctx, req.Msg.GetAttemptId())
+	inspection, err := h.client.GetAttempt(ctx, req.Msg.GetAttemptId())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&adminv1.GetVerificationAttemptResponse{Attempt: attempt}), nil
+	return connect.NewResponse(&adminv1.GetVerificationAttemptResponse{
+		Attempt:           inspection.GetAttempt(),
+		Artifacts:         inspection.GetArtifacts(),
+		IdentityDocuments: inspection.GetIdentityDocuments(),
+		ProviderEvents:    inspection.GetProviderEvents(),
+	}), nil
 }
 
 func (h *VerificationHandler) ApplyManualReviewDecision(ctx context.Context, req *connect.Request[adminv1.ApplyManualReviewDecisionRequest]) (*connect.Response[adminv1.ApplyManualReviewDecisionResponse], error) {
