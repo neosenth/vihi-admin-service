@@ -55,6 +55,26 @@ func (c *GigClient) CancelForStaff(ctx context.Context, msg *gigv1.CancelGigForS
 	return resp.Msg, nil
 }
 
+func (c *GigClient) ResolveDisputeForStaff(ctx context.Context, msg *gigv1.ResolveDisputeForStaffRequest) (*gigv1.ResolveDisputeForStaffResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.ResolveDisputeForStaff(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *GigClient) CancelInFlightGigsForStaff(ctx context.Context, msg *gigv1.CancelInFlightGigsForStaffRequest) (*gigv1.CancelInFlightGigsForStaffResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.CancelInFlightGigsForStaff(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *GigClient) GetStatsForStaff(ctx context.Context) (*gigv1.GetGigStatsForStaffResponse, error) {
 	req := connect.NewRequest(&gigv1.GetGigStatsForStaffRequest{})
 	c.decorate(req)

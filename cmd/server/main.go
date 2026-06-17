@@ -45,6 +45,7 @@ func main() {
 	userClient := client.NewUserClient(cfg.Internal.UserServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	contentClient := client.NewContentClient(cfg.Internal.ContentServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	gigClient := client.NewGigClient(cfg.Internal.GigServiceBaseURL, cfg.Internal.ServiceName, httpClient)
+	paymentClient := client.NewPaymentClient(cfg.Internal.PaymentServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	verificationClient := client.NewVerificationClient(cfg.Internal.VerificationServiceURL, cfg.Internal.ServiceName, httpClient)
 	svc := service.New(cfg, repo, userClient, verificationClient)
 
@@ -56,7 +57,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	registerHandlers(mux, svc, repo, userClient, contentClient, gigClient, verificationClient, cfg)
+	registerHandlers(mux, svc, repo, userClient, contentClient, gigClient, paymentClient, verificationClient, cfg)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
@@ -124,6 +125,7 @@ func registerHandlers(
 	userClient *client.UserClient,
 	contentClient *client.ContentClient,
 	gigClient *client.GigClient,
+	paymentClient *client.PaymentClient,
 	verificationClient *client.VerificationClient,
 	cfg *config.Config,
 ) {
@@ -136,6 +138,7 @@ func registerHandlers(
 	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient, userClient, mediaProxy))
 	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient, userClient, mediaProxy))
 	gigPath, gigHandler := adminv1connect.NewAdminGigServiceHandler(handler.NewGigHandler(svc, gigClient, userClient, contentClient, mediaProxy))
+	paymentPath, paymentHandler := adminv1connect.NewAdminPaymentServiceHandler(handler.NewPaymentHandler(svc, paymentClient, gigClient, userClient, mediaProxy, cfg.Admin.SupportRefundCapMinor))
 	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, gigClient, verificationClient))
 	appPath, appHandler := adminv1connect.NewAdminAppUpdateServiceHandler(handler.NewAppHandler(svc, userClient))
 
@@ -145,6 +148,7 @@ func registerHandlers(
 	mux.Handle(verificationPath, verificationHandler)
 	mux.Handle(contentPath, contentHandler)
 	mux.Handle(gigPath, gigHandler)
+	mux.Handle(paymentPath, paymentHandler)
 	mux.Handle(metricsPath, metricsHandler)
 	mux.Handle(appPath, appHandler)
 
@@ -156,6 +160,7 @@ func registerHandlers(
 			adminv1connect.AdminVerificationServiceName,
 			adminv1connect.AdminContentServiceName,
 			adminv1connect.AdminGigServiceName,
+			adminv1connect.AdminPaymentServiceName,
 			adminv1connect.AdminMetricsServiceName,
 			adminv1connect.AdminAppUpdateServiceName,
 		)

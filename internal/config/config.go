@@ -52,6 +52,10 @@ type AdminConfig struct {
 	LoginChallengeTTL   time.Duration
 	SecretEncryptionKey []byte
 	TOTPIssuer          string
+	// SupportRefundCapMinor is the per-refund ceiling (minor units, e.g. paise)
+	// a SUPPORT-role actor may force-refund without escalation. Refunds above
+	// this cap require an Admin-or-higher role.
+	SupportRefundCapMinor int64
 }
 
 type InternalConfig struct {
@@ -59,6 +63,7 @@ type InternalConfig struct {
 	UserServiceBaseURL     string
 	ContentServiceBaseURL  string
 	GigServiceBaseURL      string
+	PaymentServiceBaseURL  string
 	VerificationServiceURL string
 }
 
@@ -102,16 +107,18 @@ func Load() (*Config, error) {
 			ConnMaxLifetime: getenvDuration("DB_CONN_MAX_LIFETIME", 30*time.Minute),
 		},
 		Admin: AdminConfig{
-			SessionTTL:          getenvDuration("ADMIN_SESSION_TTL", 8*time.Hour),
-			LoginChallengeTTL:   getenvDuration("ADMIN_LOGIN_CHALLENGE_TTL", 10*time.Minute),
-			SecretEncryptionKey: key,
-			TOTPIssuer:          getenv("ADMIN_TOTP_ISSUER", "ViHi Console"),
+			SessionTTL:            getenvDuration("ADMIN_SESSION_TTL", 8*time.Hour),
+			LoginChallengeTTL:     getenvDuration("ADMIN_LOGIN_CHALLENGE_TTL", 10*time.Minute),
+			SecretEncryptionKey:   key,
+			TOTPIssuer:            getenv("ADMIN_TOTP_ISSUER", "ViHi Console"),
+			SupportRefundCapMinor: getenvInt64("ADMIN_SUPPORT_REFUND_CAP_MINOR", 5000000),
 		},
 		Internal: InternalConfig{
 			ServiceName:            getenv("INTERNAL_SERVICE_NAME", "vihi-admin-service"),
 			UserServiceBaseURL:     strings.TrimRight(getenv("USER_SERVICE_BASE_URL", "http://localhost:8001"), "/"),
 			ContentServiceBaseURL:  strings.TrimRight(getenv("CONTENT_SERVICE_BASE_URL", "http://localhost:8016"), "/"),
 			GigServiceBaseURL:      strings.TrimRight(getenv("GIG_SERVICE_BASE_URL", "http://localhost:8011"), "/"),
+			PaymentServiceBaseURL:  strings.TrimRight(getenv("PAYMENT_SERVICE_BASE_URL", "http://payment-service:8025"), "/"),
 			VerificationServiceURL: strings.TrimRight(getenv("VERIFICATION_SERVICE_BASE_URL", "http://localhost:8022"), "/"),
 		},
 		Media: MediaConfig{
@@ -170,6 +177,16 @@ func getenvBool(key string, fallback bool) bool {
 func getenvInt(key string, fallback int) int {
 	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
 		parsed, err := strconv.Atoi(value)
+		if err == nil {
+			return parsed
+		}
+	}
+	return fallback
+}
+
+func getenvInt64(key string, fallback int64) int64 {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		parsed, err := strconv.ParseInt(value, 10, 64)
 		if err == nil {
 			return parsed
 		}
