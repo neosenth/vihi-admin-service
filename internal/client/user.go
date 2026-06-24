@@ -104,6 +104,36 @@ func (c *UserClient) UpsertAppUpdatePolicy(ctx context.Context, reqMsg *userv1.U
 	return resp.Msg, nil
 }
 
+func (c *UserClient) StaffListProviders(ctx context.Context, reqMsg *userv1.StaffListProvidersRequest) (*userv1.StaffListProvidersResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffListProviders(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *UserClient) StaffGetProvider(ctx context.Context, reqMsg *userv1.StaffGetProviderRequest) (*userv1.StaffGetProviderResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffGetProvider(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *UserClient) StaffModerateProvider(ctx context.Context, reqMsg *userv1.StaffModerateProviderRequest) (*userv1.StaffModerateProviderResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffModerateProvider(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *UserClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }

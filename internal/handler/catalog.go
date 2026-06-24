@@ -1,0 +1,278 @@
+package handler
+
+import (
+	"context"
+
+	"connectrpc.com/connect"
+	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
+	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
+	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
+	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
+	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
+	bookingv1 "git.xsenth.com/neosenth/vihi-gen-go/booking/v1"
+	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
+)
+
+// CatalogHandler implements admin.v1.AdminCatalogService. Category management is
+// backed by booking-service (curated taxonomy); provider moderation is backed by
+// user-service (provider profiles).
+type CatalogHandler struct {
+	service       *service.Service
+	bookingClient *client.BookingClient
+	userClient    *client.UserClient
+	media         *MediaProxy
+}
+
+func NewCatalogHandler(svc *service.Service, bookingClient *client.BookingClient, userClient *client.UserClient, media *MediaProxy) *CatalogHandler {
+	return &CatalogHandler{
+		service:       svc,
+		bookingClient: bookingClient,
+		userClient:    userClient,
+		media:         media,
+	}
+}
+
+var _ adminv1connect.AdminCatalogServiceHandler = (*CatalogHandler)(nil)
+
+func (h *CatalogHandler) ListServiceCategories(ctx context.Context, req *connect.Request[adminv1.ListServiceCategoriesRequest]) (*connect.Response[adminv1.ListServiceCategoriesResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleSupport, models.RoleAnalyst); err != nil {
+		return nil, toConnectError(err)
+	}
+	resp, err := h.bookingClient.StaffListServiceCategories(ctx, &bookingv1.StaffListServiceCategoriesRequest{})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	categories := make([]*adminv1.AdminServiceCategory, 0, len(resp.GetCategories()))
+	for _, cat := range resp.GetCategories() {
+		admin := bookingCategoryToAdmin(cat)
+		if admin == nil {
+			continue
+		}
+		if req.Msg.GetActiveOnly() && !admin.GetActive() {
+			continue
+		}
+		categories = append(categories, admin)
+	}
+	// Pagination is not supported by the booking staff RPC; the curated taxonomy
+	// is small, so return the full list and echo the request token unchanged.
+	return connect.NewResponse(&adminv1.ListServiceCategoriesResponse{
+		Categories: categories,
+	}), nil
+}
+
+func (h *CatalogHandler) UpsertServiceCategory(ctx context.Context, req *connect.Request[adminv1.UpsertServiceCategoryRequest]) (*connect.Response[adminv1.UpsertServiceCategoryResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetCategory() == nil {
+		return nil, connectErrorInvalid("category is required")
+	}
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.bookingClient.StaffUpsertServiceCategory(ctx, &bookingv1.StaffUpsertServiceCategoryRequest{
+		Category: adminCategoryToBooking(req.Msg.GetCategory()),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	saved := bookingCategoryToAdmin(resp.GetCategory())
+	create := req.Msg.GetCategory().GetCategoryId() == ""
+	action := "service_category.update"
+	if create {
+		action = "service_category.create"
+	}
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     action,
+		TargetType: "service_category",
+		TargetID:   saved.GetCategoryId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After: map[string]any{
+			"slug":       saved.GetSlug(),
+			"name":       saved.GetName(),
+			"parent_id":  saved.GetParentId(),
+			"sort_order": saved.GetSortOrder(),
+			"active":     saved.GetActive(),
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.UpsertServiceCategoryResponse{Category: saved}), nil
+}
+
+func (h *CatalogHandler) DeactivateCategory(ctx context.Context, req *connect.Request[adminv1.DeactivateCategoryRequest]) (*connect.Response[adminv1.DeactivateCategoryResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetCategoryId() == "" {
+		return nil, connectErrorInvalid("category_id is required")
+	}
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.bookingClient.StaffDeactivateServiceCategory(ctx, &bookingv1.StaffDeactivateServiceCategoryRequest{
+		CategoryId: req.Msg.GetCategoryId(),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	saved := bookingCategoryToAdmin(resp.GetCategory())
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     "service_category.deactivate",
+		TargetType: "service_category",
+		TargetID:   req.Msg.GetCategoryId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After: map[string]any{
+			"active": saved.GetActive(),
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.DeactivateCategoryResponse{Category: saved}), nil
+}
+
+func (h *CatalogHandler) ListProvidersForReview(ctx context.Context, req *connect.Request[adminv1.ListProvidersForReviewRequest]) (*connect.Response[adminv1.ListProvidersForReviewResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator, models.RoleSupport, models.RoleAnalyst); err != nil {
+		return nil, toConnectError(err)
+	}
+	resp, err := h.userClient.StaffListProviders(ctx, &userv1.StaffListProvidersRequest{
+		Query:        req.Msg.GetQuery(),
+		StatusFilter: req.Msg.GetStatusFilter(),
+		Pagination:   req.Msg.GetPagination(),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	providers := make([]*adminv1.AdminProviderSummary, 0, len(resp.GetProviders()))
+	for _, p := range resp.GetProviders() {
+		providers = append(providers, h.providerToAdmin(p))
+	}
+	return connect.NewResponse(&adminv1.ListProvidersForReviewResponse{
+		Providers:  providers,
+		Pagination: resp.GetPagination(),
+	}), nil
+}
+
+func (h *CatalogHandler) GetProviderDetail(ctx context.Context, req *connect.Request[adminv1.GetProviderDetailRequest]) (*connect.Response[adminv1.GetProviderDetailResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator, models.RoleSupport, models.RoleAnalyst); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connectErrorInvalid("user_id is required")
+	}
+	resp, err := h.userClient.StaffGetProvider(ctx, &userv1.StaffGetProviderRequest{UserId: req.Msg.GetUserId()})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.GetProviderDetailResponse{Provider: h.providerToAdmin(resp.GetProvider())}), nil
+}
+
+func (h *CatalogHandler) ModerateProviderProfile(ctx context.Context, req *connect.Request[adminv1.ModerateProviderProfileRequest]) (*connect.Response[adminv1.ModerateProviderProfileResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connectErrorInvalid("user_id is required")
+	}
+	if req.Msg.GetAction() == "" {
+		return nil, connectErrorInvalid("action is required")
+	}
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.userClient.StaffModerateProvider(ctx, &userv1.StaffModerateProviderRequest{
+		UserId: req.Msg.GetUserId(),
+		Action: req.Msg.GetAction(),
+		Reason: reasonText,
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	provider := h.providerToAdmin(resp.GetProvider())
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     "provider.moderate",
+		TargetType: "provider",
+		TargetID:   req.Msg.GetUserId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After: map[string]any{
+			"action":          req.Msg.GetAction(),
+			"provider_status": provider.GetProviderStatus(),
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.ModerateProviderProfileResponse{Provider: provider}), nil
+}
+
+func (h *CatalogHandler) providerToAdmin(p *userv1.StaffProviderSummary) *adminv1.AdminProviderSummary {
+	if p == nil {
+		return nil
+	}
+	return &adminv1.AdminProviderSummary{
+		UserId:                 p.GetUserId(),
+		DisplayName:            p.GetDisplayName(),
+		AvatarUrl:              h.media.RewriteURL(p.GetAvatarUrl()),
+		Headline:               p.GetHeadline(),
+		CategoryIds:            p.GetCategoryIds(),
+		ProviderStatus:         p.GetProviderStatus(),
+		PayoutAccountStatus:    p.GetPayoutAccountStatus(),
+		AvgRating:              p.GetAvgRating(),
+		CompletedBookingsCount: p.GetCompletedBookingsCount(),
+	}
+}
+
+func bookingCategoryToAdmin(cat *bookingv1.ServiceCategory) *adminv1.AdminServiceCategory {
+	if cat == nil {
+		return nil
+	}
+	return &adminv1.AdminServiceCategory{
+		CategoryId: cat.GetId(),
+		ParentId:   cat.GetParentId(),
+		Slug:       cat.GetSlug(),
+		Name:       cat.GetName(),
+		SortOrder:  cat.GetSortOrder(),
+		Active:     cat.GetActive(),
+	}
+}
+
+// adminCategoryToBooking maps the admin-facing shape onto the booking
+// ServiceCategory. The admin shape intentionally exposes only a subset of
+// fields (no icon/image/tagline/booking_style); booking-service preserves the
+// untouched fields on update.
+func adminCategoryToBooking(cat *adminv1.AdminServiceCategory) *bookingv1.ServiceCategory {
+	if cat == nil {
+		return nil
+	}
+	return &bookingv1.ServiceCategory{
+		Id:        cat.GetCategoryId(),
+		ParentId:  cat.GetParentId(),
+		Slug:      cat.GetSlug(),
+		Name:      cat.GetName(),
+		SortOrder: cat.GetSortOrder(),
+		Active:    cat.GetActive(),
+	}
+}

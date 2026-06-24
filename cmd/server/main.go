@@ -138,6 +138,7 @@ func registerHandlers(
 	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient, userClient, mediaProxy))
 	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient, userClient, mediaProxy))
 	paymentPath, paymentHandler := adminv1connect.NewAdminPaymentServiceHandler(handler.NewPaymentHandler(svc, paymentClient, bookingClient, userClient, mediaProxy, cfg.Admin.SupportRefundCapMinor))
+	catalogPath, catalogHandler := adminv1connect.NewAdminCatalogServiceHandler(handler.NewCatalogHandler(svc, bookingClient, userClient, mediaProxy))
 	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, verificationClient))
 	appPath, appHandler := adminv1connect.NewAdminAppUpdateServiceHandler(handler.NewAppHandler(svc, userClient))
 
@@ -147,6 +148,7 @@ func registerHandlers(
 	mux.Handle(verificationPath, verificationHandler)
 	mux.Handle(contentPath, contentHandler)
 	mux.Handle(paymentPath, paymentHandler)
+	mux.Handle(catalogPath, catalogHandler)
 	mux.Handle(metricsPath, metricsHandler)
 	mux.Handle(appPath, appHandler)
 
@@ -158,6 +160,7 @@ func registerHandlers(
 			adminv1connect.AdminVerificationServiceName,
 			adminv1connect.AdminContentServiceName,
 			adminv1connect.AdminPaymentServiceName,
+			adminv1connect.AdminCatalogServiceName,
 			adminv1connect.AdminMetricsServiceName,
 			adminv1connect.AdminAppUpdateServiceName,
 		)
