@@ -10,7 +10,7 @@ import (
 )
 
 // BookingClient talks to booking.v1.InternalBookingService, which is served by
-// the gig-service deployment (booking/v1 lives in gig-service).
+// the booking-service deployment.
 type BookingClient struct {
 	serviceName string
 	client      bookingv1connect.InternalBookingServiceClient

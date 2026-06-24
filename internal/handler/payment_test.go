@@ -123,7 +123,7 @@ func (s *fakePaymentService) SuspendPayoutAccount(_ context.Context, req *connec
 	}), nil
 }
 
-// ---- fake downstream booking service (booking/v1 is served by gig-service) ----
+// ---- fake downstream booking service (booking/v1 is served by booking-service) ----
 
 type fakeBookingService struct {
 	bookingv1connect.UnimplementedInternalBookingServiceHandler

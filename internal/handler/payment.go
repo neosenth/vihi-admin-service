@@ -365,7 +365,7 @@ func paymentToAdmin(p *paymentv1.Payment) *adminv1.AdminPayment {
 	return &adminv1.AdminPayment{
 		PaymentId:        p.GetId(),
 		BookingId:        p.GetBookingId(),
-		GigId:            p.GetGigId(),
+		ServiceId:        p.GetServiceId(),
 		PayerId:          p.GetPayerId(),
 		PayeeId:          p.GetPayeeId(),
 		AmountMinor:      p.GetAmountMinor(),
@@ -439,7 +439,7 @@ func disputeToAdmin(d *paymentv1.Dispute) *adminv1.AdminDispute {
 	return &adminv1.AdminDispute{
 		DisputeId:    d.GetId(),
 		PaymentId:    d.GetPaymentId(),
-		GigId:        d.GetGigId(),
+		ServiceId:    d.GetServiceId(),
 		BookingId:    d.GetBookingId(),
 		RaisedBy:     d.GetRaisedBy(),
 		Status:       d.GetStatus().String(),

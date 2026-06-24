@@ -65,17 +65,17 @@ func permissionsForRole(role string) []string {
 	case models.RoleOwner:
 		return []string{"*"}
 	case models.RoleSuperAdmin:
-		return []string{"staff.manage", "users.manage", "content.manage", "gigs.manage", "verification.manage", "metrics.view"}
+		return []string{"staff.manage", "users.manage", "content.manage", "services.manage", "verification.manage", "metrics.view"}
 	case models.RoleAdmin:
-		return []string{"users.manage", "content.manage", "gigs.manage", "verification.manage", "metrics.view"}
+		return []string{"users.manage", "content.manage", "services.manage", "verification.manage", "metrics.view"}
 	case models.RoleModerator:
 		return []string{"content.manage", "users.view", "metrics.view"}
 	case models.RoleVerificationReviewer:
 		return []string{"verification.manage", "users.view"}
 	case models.RoleSupport:
-		return []string{"users.view", "verification.view", "gigs.view"}
+		return []string{"users.view", "verification.view", "services.view"}
 	case models.RoleAnalyst:
-		return []string{"metrics.view", "users.view", "content.view", "gigs.view"}
+		return []string{"metrics.view", "users.view", "content.view", "services.view"}
 	default:
 		return nil
 	}

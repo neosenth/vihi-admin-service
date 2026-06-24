@@ -175,9 +175,6 @@ func contentForReviewToAdmin(item *contentv1.ContentForReview) *adminv1.AdminCon
 
 func adminContentTypeToContent(value string) *contentv1.ContentType {
 	switch value {
-	case "gig_post", "CONTENT_TYPE_GIG_POST":
-		v := contentv1.ContentType_CONTENT_TYPE_GIG_POST
-		return &v
 	case "video_post", "CONTENT_TYPE_VIDEO_POST":
 		v := contentv1.ContentType_CONTENT_TYPE_VIDEO_POST
 		return &v
