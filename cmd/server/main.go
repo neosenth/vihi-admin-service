@@ -44,7 +44,7 @@ func main() {
 	httpClient := &http.Client{Timeout: 10 * time.Second}
 	userClient := client.NewUserClient(cfg.Internal.UserServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	contentClient := client.NewContentClient(cfg.Internal.ContentServiceBaseURL, cfg.Internal.ServiceName, httpClient)
-	gigClient := client.NewGigClient(cfg.Internal.GigServiceBaseURL, cfg.Internal.ServiceName, httpClient)
+	bookingClient := client.NewBookingClient(cfg.Internal.BookingServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	paymentClient := client.NewPaymentClient(cfg.Internal.PaymentServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	verificationClient := client.NewVerificationClient(cfg.Internal.VerificationServiceURL, cfg.Internal.ServiceName, httpClient)
 	svc := service.New(cfg, repo, userClient, verificationClient)
@@ -57,7 +57,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	registerHandlers(mux, svc, repo, userClient, contentClient, gigClient, paymentClient, verificationClient, cfg)
+	registerHandlers(mux, svc, repo, userClient, contentClient, bookingClient, paymentClient, verificationClient, cfg)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
@@ -124,7 +124,7 @@ func registerHandlers(
 	repo *repository.Repository,
 	userClient *client.UserClient,
 	contentClient *client.ContentClient,
-	gigClient *client.GigClient,
+	bookingClient *client.BookingClient,
 	paymentClient *client.PaymentClient,
 	verificationClient *client.VerificationClient,
 	cfg *config.Config,
@@ -134,12 +134,11 @@ func registerHandlers(
 
 	sessionPath, sessionHandler := adminv1connect.NewAdminSessionServiceHandler(handler.NewSessionHandler(svc))
 	staffPath, staffHandler := adminv1connect.NewAdminStaffServiceHandler(handler.NewStaffHandler(svc, repo))
-	userPath, userHandler := adminv1connect.NewAdminUserServiceHandler(handler.NewUserHandler(svc, userClient, contentClient, gigClient, verificationClient, mediaProxy))
+	userPath, userHandler := adminv1connect.NewAdminUserServiceHandler(handler.NewUserHandler(svc, userClient, contentClient, verificationClient, mediaProxy))
 	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient, userClient, mediaProxy))
 	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient, userClient, mediaProxy))
-	gigPath, gigHandler := adminv1connect.NewAdminGigServiceHandler(handler.NewGigHandler(svc, gigClient, userClient, contentClient, mediaProxy))
-	paymentPath, paymentHandler := adminv1connect.NewAdminPaymentServiceHandler(handler.NewPaymentHandler(svc, paymentClient, gigClient, userClient, mediaProxy, cfg.Admin.SupportRefundCapMinor))
-	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, gigClient, verificationClient))
+	paymentPath, paymentHandler := adminv1connect.NewAdminPaymentServiceHandler(handler.NewPaymentHandler(svc, paymentClient, bookingClient, userClient, mediaProxy, cfg.Admin.SupportRefundCapMinor))
+	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, verificationClient))
 	appPath, appHandler := adminv1connect.NewAdminAppUpdateServiceHandler(handler.NewAppHandler(svc, userClient))
 
 	mux.Handle(sessionPath, sessionHandler)
@@ -147,7 +146,6 @@ func registerHandlers(
 	mux.Handle(userPath, userHandler)
 	mux.Handle(verificationPath, verificationHandler)
 	mux.Handle(contentPath, contentHandler)
-	mux.Handle(gigPath, gigHandler)
 	mux.Handle(paymentPath, paymentHandler)
 	mux.Handle(metricsPath, metricsHandler)
 	mux.Handle(appPath, appHandler)
@@ -159,7 +157,6 @@ func registerHandlers(
 			adminv1connect.AdminUserServiceName,
 			adminv1connect.AdminVerificationServiceName,
 			adminv1connect.AdminContentServiceName,
-			adminv1connect.AdminGigServiceName,
 			adminv1connect.AdminPaymentServiceName,
 			adminv1connect.AdminMetricsServiceName,
 			adminv1connect.AdminAppUpdateServiceName,

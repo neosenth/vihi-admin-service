@@ -16,7 +16,6 @@ type UserHandler struct {
 	service            *service.Service
 	userClient         *client.UserClient
 	contentClient      *client.ContentClient
-	gigClient          *client.GigClient
 	verificationClient *client.VerificationClient
 	media              *MediaProxy
 }
@@ -25,7 +24,6 @@ func NewUserHandler(
 	svc *service.Service,
 	userClient *client.UserClient,
 	contentClient *client.ContentClient,
-	gigClient *client.GigClient,
 	verificationClient *client.VerificationClient,
 	media *MediaProxy,
 ) *UserHandler {
@@ -33,7 +31,6 @@ func NewUserHandler(
 		service:            svc,
 		userClient:         userClient,
 		contentClient:      contentClient,
-		gigClient:          gigClient,
 		verificationClient: verificationClient,
 		media:              media,
 	}
@@ -89,9 +86,6 @@ func (h *UserHandler) GetUserDetail(ctx context.Context, req *connect.Request[ad
 	}
 	if count, cErr := h.contentClient.CountByCreator(ctx, req.Msg.GetUserId()); cErr == nil {
 		detail.ContentCount = count
-	}
-	if count, gErr := h.gigClient.CountByUser(ctx, req.Msg.GetUserId()); gErr == nil {
-		detail.GigCount = count
 	}
 	return connect.NewResponse(&adminv1.GetUserDetailResponse{Detail: detail}), nil
 }

@@ -14,9 +14,9 @@ import (
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/repository"
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
 	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
+	bookingv1 "git.xsenth.com/neosenth/vihi-gen-go/booking/v1"
+	"git.xsenth.com/neosenth/vihi-gen-go/booking/v1/bookingv1connect"
 	commonv1 "git.xsenth.com/neosenth/vihi-gen-go/common/v1"
-	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/gig/v1/gigv1connect"
 	paymentv1 "git.xsenth.com/neosenth/vihi-gen-go/payment/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/payment/v1/paymentv1connect"
 	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
@@ -44,7 +44,7 @@ type fakePaymentService struct {
 	lastSuspendUserID    string
 	lastResolveDisputeID string
 	lastResolveInFavor   bool
-	disputeGigID         string
+	disputeBookingID     string
 	disputePaymentID     string
 	detailBookingID      string
 }
@@ -90,7 +90,7 @@ func (s *fakePaymentService) ResolveDispute(_ context.Context, req *connect.Requ
 	return connect.NewResponse(&paymentv1.ResolveDisputeResponse{
 		Dispute: &paymentv1.Dispute{
 			Id:        req.Msg.GetDisputeId(),
-			GigId:     s.disputeGigID,
+			BookingId: s.disputeBookingID,
 			PaymentId: s.disputePaymentID,
 			Status:    paymentv1.DisputeStatus_DISPUTE_STATUS_RESOLVED_REFUND,
 		},
@@ -123,25 +123,27 @@ func (s *fakePaymentService) SuspendPayoutAccount(_ context.Context, req *connec
 	}), nil
 }
 
-// ---- fake downstream gig service ----
+// ---- fake downstream booking service (booking/v1 is served by gig-service) ----
 
-type fakeGigService struct {
-	gigv1connect.UnimplementedInternalGigServiceHandler
+type fakeBookingService struct {
+	bookingv1connect.UnimplementedInternalBookingServiceHandler
 
-	resolveDisputeCalls int
-	cancelInFlightCalls int
-	lastResolveGigID    string
+	resolveDisputeCalls  int
+	cancelInFlightCalls  int
+	lastResolveBookingID string
+	lastResolution       bookingv1.DisputeResolution
 }
 
-func (s *fakeGigService) ResolveDisputeForStaff(_ context.Context, req *connect.Request[gigv1.ResolveDisputeForStaffRequest]) (*connect.Response[gigv1.ResolveDisputeForStaffResponse], error) {
+func (s *fakeBookingService) ResolveBookingDispute(_ context.Context, req *connect.Request[bookingv1.ResolveBookingDisputeRequest]) (*connect.Response[bookingv1.ResolveBookingDisputeResponse], error) {
 	s.resolveDisputeCalls++
-	s.lastResolveGigID = req.Msg.GetGigId()
-	return connect.NewResponse(&gigv1.ResolveDisputeForStaffResponse{}), nil
+	s.lastResolveBookingID = req.Msg.GetBookingId()
+	s.lastResolution = req.Msg.GetResolution()
+	return connect.NewResponse(&bookingv1.ResolveBookingDisputeResponse{}), nil
 }
 
-func (s *fakeGigService) CancelInFlightGigsForStaff(_ context.Context, _ *connect.Request[gigv1.CancelInFlightGigsForStaffRequest]) (*connect.Response[gigv1.CancelInFlightGigsForStaffResponse], error) {
+func (s *fakeBookingService) CancelInFlightBookingsForStaff(_ context.Context, _ *connect.Request[bookingv1.CancelInFlightBookingsForStaffRequest]) (*connect.Response[bookingv1.CancelInFlightBookingsForStaffResponse], error) {
 	s.cancelInFlightCalls++
-	return connect.NewResponse(&gigv1.CancelInFlightGigsForStaffResponse{CancelledCount: 3}), nil
+	return connect.NewResponse(&bookingv1.CancelInFlightBookingsForStaffResponse{CancelledCount: 3}), nil
 }
 
 // ---- fake downstream user service (identity resolution) ----
@@ -164,7 +166,7 @@ type paymentTestHarness struct {
 	handler  *PaymentHandler
 	mock     sqlmock.Sqlmock
 	payment  *fakePaymentService
-	gig      *fakeGigService
+	booking  *fakeBookingService
 	staffID  uuid.UUID
 	closeFns []func()
 }
@@ -177,7 +179,7 @@ func (h *paymentTestHarness) close() {
 
 // newPaymentTestHarness wires a PaymentHandler against:
 //   - a sqlmock-backed service (auth lookups + audit inserts),
-//   - real connect HTTP test servers for the payment + gig internal services.
+//   - real connect HTTP test servers for the payment + booking internal services.
 func newPaymentTestHarness(t *testing.T, refundCapMinor int64) *paymentTestHarness {
 	t.Helper()
 	sqlx.BindDriver("sqlmock", sqlx.DOLLAR)
@@ -190,29 +192,29 @@ func newPaymentTestHarness(t *testing.T, refundCapMinor int64) *paymentTestHarne
 	cfg := &config.Config{}
 	svc := service.New(cfg, repo, nil, nil)
 
-	pay := &fakePaymentService{detailBookingID: "booking-1", disputeGigID: "gig-9", disputePaymentID: "pay-1"}
-	gig := &fakeGigService{}
+	pay := &fakePaymentService{detailBookingID: "booking-1", disputeBookingID: "booking-9", disputePaymentID: "pay-1"}
+	booking := &fakeBookingService{}
 	usr := &fakeUserService{}
 
 	payPath, payHandler := paymentv1connect.NewInternalPaymentServiceHandler(pay)
 	paySrv := newH2CTestServer(payPath, payHandler)
-	gigPath, gigHandler := gigv1connect.NewInternalGigServiceHandler(gig)
-	gigSrv := newH2CTestServer(gigPath, gigHandler)
+	bookingPath, bookingHandler := bookingv1connect.NewInternalBookingServiceHandler(booking)
+	bookingSrv := newH2CTestServer(bookingPath, bookingHandler)
 	usrPath, usrHandler := userv1connect.NewInternalUserServiceHandler(usr)
 	usrSrv := newH2CTestServer(usrPath, usrHandler)
 
 	paymentClient := client.NewPaymentClient(paySrv.URL, "vihi-admin-service-test", paySrv.Client())
-	gigClient := client.NewGigClient(gigSrv.URL, "vihi-admin-service-test", gigSrv.Client())
+	bookingClient := client.NewBookingClient(bookingSrv.URL, "vihi-admin-service-test", bookingSrv.Client())
 	userClient := client.NewUserClient(usrSrv.URL, "vihi-admin-service-test", usrSrv.Client())
 
 	h := &paymentTestHarness{
-		handler: NewPaymentHandler(svc, paymentClient, gigClient, userClient, &MediaProxy{}, refundCapMinor),
+		handler: NewPaymentHandler(svc, paymentClient, bookingClient, userClient, &MediaProxy{}, refundCapMinor),
 		mock:    mock,
 		payment: pay,
-		gig:     gig,
+		booking: booking,
 		staffID: uuid.New(),
 	}
-	h.closeFns = append(h.closeFns, paySrv.Close, gigSrv.Close, usrSrv.Close, func() { _ = db.Close() })
+	h.closeFns = append(h.closeFns, paySrv.Close, bookingSrv.Close, usrSrv.Close, func() { _ = db.Close() })
 	return h
 }
 
@@ -315,18 +317,18 @@ func TestPayment_SuspendProviderPayoutAccount_RBAC(t *testing.T) {
 	mustMet(t, allowed)
 }
 
-func TestPayment_CancelInFlightGigs_RBAC(t *testing.T) {
+func TestPayment_CancelInFlightBookings_RBAC(t *testing.T) {
 	// ADMIN is denied (owner/super_admin only); OWNER is allowed.
 	denied := newPaymentTestHarness(t, 5000000)
 	defer denied.close()
 	denied.expectAuth(models.RoleAdmin)
-	_, err := denied.handler.CancelInFlightGigs(context.Background(), reqWithAuth(&adminv1.CancelInFlightGigsRequest{
+	_, err := denied.handler.CancelInFlightBookings(context.Background(), reqWithAuth(&adminv1.CancelInFlightBookingsRequest{
 		Reason: &adminv1.AdminMutationReason{ReasonCode: "kill", Reason: "shutdown"},
 	}))
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("ADMIN CancelInFlightGigs = %v, want PermissionDenied", connect.CodeOf(err))
+		t.Fatalf("ADMIN CancelInFlightBookings = %v, want PermissionDenied", connect.CodeOf(err))
 	}
-	if denied.gig.cancelInFlightCalls != 0 {
+	if denied.booking.cancelInFlightCalls != 0 {
 		t.Fatalf("downstream cancel should not run for ADMIN")
 	}
 	mustMet(t, denied)
@@ -335,13 +337,13 @@ func TestPayment_CancelInFlightGigs_RBAC(t *testing.T) {
 	defer allowed.close()
 	allowed.expectAuth(models.RoleOwner)
 	allowed.expectAudit()
-	resp, err := allowed.handler.CancelInFlightGigs(context.Background(), reqWithAuth(&adminv1.CancelInFlightGigsRequest{
+	resp, err := allowed.handler.CancelInFlightBookings(context.Background(), reqWithAuth(&adminv1.CancelInFlightBookingsRequest{
 		Reason: &adminv1.AdminMutationReason{ReasonCode: "kill", Reason: "shutdown"},
 	}))
 	if err != nil {
-		t.Fatalf("OWNER CancelInFlightGigs: %v", err)
+		t.Fatalf("OWNER CancelInFlightBookings: %v", err)
 	}
-	if allowed.gig.cancelInFlightCalls != 1 {
+	if allowed.booking.cancelInFlightCalls != 1 {
 		t.Fatalf("downstream cancel not invoked")
 	}
 	if resp.Msg.GetCancelledCount() != 3 {
@@ -446,8 +448,11 @@ func TestPayment_ResolveDispute_CallsBothDownstreamsAndAudits(t *testing.T) {
 	if !h.payment.lastResolveInFavor || h.payment.lastResolveDisputeID != "dis-1" {
 		t.Fatalf("approve_refund/dispute_id not passed through: favor=%v id=%q", h.payment.lastResolveInFavor, h.payment.lastResolveDisputeID)
 	}
-	if h.gig.resolveDisputeCalls != 1 || h.gig.lastResolveGigID != "gig-9" {
-		t.Fatalf("gig ResolveDisputeForStaff not called with gig_id: calls=%d id=%q", h.gig.resolveDisputeCalls, h.gig.lastResolveGigID)
+	if h.booking.resolveDisputeCalls != 1 || h.booking.lastResolveBookingID != "booking-9" {
+		t.Fatalf("booking ResolveBookingDispute not called with booking_id: calls=%d id=%q", h.booking.resolveDisputeCalls, h.booking.lastResolveBookingID)
+	}
+	if h.booking.lastResolution != bookingv1.DisputeResolution_DISPUTE_RESOLUTION_REFUND_CLIENT {
+		t.Fatalf("approve_refund should map to REFUND_CLIENT, got %v", h.booking.lastResolution)
 	}
 	if resp.Msg.GetDispute().GetDisputeId() != "dis-1" {
 		t.Fatalf("unexpected dispute id %q", resp.Msg.GetDispute().GetDisputeId())

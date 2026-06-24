@@ -10,24 +10,24 @@ import (
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
 	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
-	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
+	bookingv1 "git.xsenth.com/neosenth/vihi-gen-go/booking/v1"
 	paymentv1 "git.xsenth.com/neosenth/vihi-gen-go/payment/v1"
 )
 
 type PaymentHandler struct {
 	service        *service.Service
 	client         *client.PaymentClient
-	gigClient      *client.GigClient
+	bookingClient  *client.BookingClient
 	userClient     *client.UserClient
 	media          *MediaProxy
 	refundCapMinor int64
 }
 
-func NewPaymentHandler(svc *service.Service, paymentClient *client.PaymentClient, gigClient *client.GigClient, userClient *client.UserClient, media *MediaProxy, supportRefundCapMinor int64) *PaymentHandler {
+func NewPaymentHandler(svc *service.Service, paymentClient *client.PaymentClient, bookingClient *client.BookingClient, userClient *client.UserClient, media *MediaProxy, supportRefundCapMinor int64) *PaymentHandler {
 	return &PaymentHandler{
 		service:        svc,
 		client:         paymentClient,
-		gigClient:      gigClient,
+		bookingClient:  bookingClient,
 		userClient:     userClient,
 		media:          media,
 		refundCapMinor: supportRefundCapMinor,
@@ -114,11 +114,11 @@ func (h *PaymentHandler) ListDisputes(ctx context.Context, req *connect.Request[
 	}), nil
 }
 
-// ResolveDispute resolves both the gig workflow and the money side. Because the
-// admin request only carries dispute_id, the payment side is resolved first (it
-// returns the dispute, which carries the gig_id), then the gig workflow is
-// advanced via the staff RPC. approve_refund flows to both sides as
-// resolve_in_favor_of_client.
+// ResolveDispute resolves both the booking workflow and the money side. Because
+// the admin request only carries dispute_id, the payment side is resolved first
+// (it returns the dispute, which carries the booking_id), then the booking
+// workflow is advanced via the staff RPC. approve_refund maps to REFUND_CLIENT,
+// otherwise RELEASE_PRO.
 func (h *PaymentHandler) ResolveDispute(ctx context.Context, req *connect.Request[adminv1.ResolveDisputeRequest]) (*connect.Response[adminv1.ResolveDisputeResponse], error) {
 	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
 	if err != nil {
@@ -141,11 +141,15 @@ func (h *PaymentHandler) ResolveDispute(ctx context.Context, req *connect.Reques
 	}
 	dispute := payResp.GetDispute()
 
-	if gigID := strings.TrimSpace(dispute.GetGigId()); gigID != "" {
-		if _, err := h.gigClient.ResolveDisputeForStaff(ctx, &gigv1.ResolveDisputeForStaffRequest{
-			GigId:                  gigID,
-			ResolveInFavorOfClient: approveRefund,
-			Context:                h.service.StaffActorContext(auth.Staff, reasonCode, reason, requestID),
+	if bookingID := strings.TrimSpace(dispute.GetBookingId()); bookingID != "" {
+		resolution := bookingv1.DisputeResolution_DISPUTE_RESOLUTION_RELEASE_PRO
+		if approveRefund {
+			resolution = bookingv1.DisputeResolution_DISPUTE_RESOLUTION_REFUND_CLIENT
+		}
+		if _, err := h.bookingClient.ResolveDispute(ctx, &bookingv1.ResolveBookingDisputeRequest{
+			BookingId:  bookingID,
+			Resolution: resolution,
+			Note:       reason,
 		}); err != nil {
 			return nil, toConnectError(err)
 		}
@@ -172,7 +176,7 @@ func (h *PaymentHandler) ResolveDispute(ctx context.Context, req *connect.Reques
 		},
 		Metadata: map[string]any{
 			"payment_id": dispute.GetPaymentId(),
-			"gig_id":     dispute.GetGigId(),
+			"booking_id": dispute.GetBookingId(),
 		},
 	}); err != nil {
 		return nil, toConnectError(err)
@@ -321,7 +325,7 @@ func (h *PaymentHandler) SuspendProviderPayoutAccount(ctx context.Context, req *
 	}), nil
 }
 
-func (h *PaymentHandler) CancelInFlightGigs(ctx context.Context, req *connect.Request[adminv1.CancelInFlightGigsRequest]) (*connect.Response[adminv1.CancelInFlightGigsResponse], error) {
+func (h *PaymentHandler) CancelInFlightBookings(ctx context.Context, req *connect.Request[adminv1.CancelInFlightBookingsRequest]) (*connect.Response[adminv1.CancelInFlightBookingsResponse], error) {
 	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
 	if err != nil {
 		return nil, toConnectError(err)
@@ -330,18 +334,16 @@ func (h *PaymentHandler) CancelInFlightGigs(ctx context.Context, req *connect.Re
 		return nil, toConnectError(err)
 	}
 	reasonCode, reason, requestID := mutationParts(req.Msg.GetReason())
-	resp, err := h.gigClient.CancelInFlightGigsForStaff(ctx, &gigv1.CancelInFlightGigsForStaffRequest{
-		ReasonCode: reasonCode,
-		Reason:     reason,
-		Context:    h.service.StaffActorContext(auth.Staff, reasonCode, reason, requestID),
+	resp, err := h.bookingClient.CancelInFlightForStaff(ctx, &bookingv1.CancelInFlightBookingsForStaffRequest{
+		Reason: reason,
 	})
 	if err != nil {
 		return nil, toConnectError(err)
 	}
 	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
 		RequestID:  requestID,
-		Action:     "payment.cancel_in_flight_gigs",
-		TargetType: "gig",
+		Action:     "payment.cancel_in_flight_bookings",
+		TargetType: "booking",
 		TargetID:   "*",
 		ReasonCode: reasonCode,
 		Reason:     reason,
@@ -351,8 +353,8 @@ func (h *PaymentHandler) CancelInFlightGigs(ctx context.Context, req *connect.Re
 	}); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&adminv1.CancelInFlightGigsResponse{
-		CancelledCount: resp.GetCancelledCount(),
+	return connect.NewResponse(&adminv1.CancelInFlightBookingsResponse{
+		CancelledCount: int64(resp.GetCancelledCount()),
 	}), nil
 }
 

@@ -62,7 +62,7 @@ type InternalConfig struct {
 	ServiceName            string
 	UserServiceBaseURL     string
 	ContentServiceBaseURL  string
-	GigServiceBaseURL      string
+	BookingServiceBaseURL  string
 	PaymentServiceBaseURL  string
 	VerificationServiceURL string
 }
@@ -117,7 +117,7 @@ func Load() (*Config, error) {
 			ServiceName:            getenv("INTERNAL_SERVICE_NAME", "vihi-admin-service"),
 			UserServiceBaseURL:     strings.TrimRight(getenv("USER_SERVICE_BASE_URL", "http://localhost:8001"), "/"),
 			ContentServiceBaseURL:  strings.TrimRight(getenv("CONTENT_SERVICE_BASE_URL", "http://localhost:8016"), "/"),
-			GigServiceBaseURL:      strings.TrimRight(getenv("GIG_SERVICE_BASE_URL", "http://localhost:8011"), "/"),
+			BookingServiceBaseURL:  strings.TrimRight(getenv("BOOKING_SERVICE_BASE_URL", "http://localhost:8011"), "/"),
 			PaymentServiceBaseURL:  strings.TrimRight(getenv("PAYMENT_SERVICE_BASE_URL", "http://payment-service:8025"), "/"),
 			VerificationServiceURL: strings.TrimRight(getenv("VERIFICATION_SERVICE_BASE_URL", "http://localhost:8022"), "/"),
 		},

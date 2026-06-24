@@ -17,7 +17,6 @@ type MetricsHandler struct {
 	service            *service.Service
 	userClient         *client.UserClient
 	contentClient      *client.ContentClient
-	gigClient          *client.GigClient
 	verificationClient *client.VerificationClient
 }
 
@@ -25,14 +24,12 @@ func NewMetricsHandler(
 	svc *service.Service,
 	userClient *client.UserClient,
 	contentClient *client.ContentClient,
-	gigClient *client.GigClient,
 	verificationClient *client.VerificationClient,
 ) *MetricsHandler {
 	return &MetricsHandler{
 		service:            svc,
 		userClient:         userClient,
 		contentClient:      contentClient,
-		gigClient:          gigClient,
 		verificationClient: verificationClient,
 	}
 }
@@ -56,10 +53,6 @@ func (h *MetricsHandler) GetPlatformOverview(ctx context.Context, req *connect.R
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	gigStats, err := h.gigClient.GetStatsForStaff(ctx)
-	if err != nil {
-		return nil, toConnectError(err)
-	}
 	pending, err := h.verificationClient.ListAttempts(ctx, &verificationv1.ListVerificationAttemptsForReviewRequest{
 		Status: verificationv1.VerificationStatus_VERIFICATION_STATUS_PENDING,
 		Pagination: &commonv1.PaginationRequest{
@@ -77,7 +70,6 @@ func (h *MetricsHandler) GetPlatformOverview(ctx context.Context, req *connect.R
 			NewUsers_24H:                userStats.GetNewUsers_24H(),
 			BannedUsers:                 userStats.GetBannedUsers(),
 			ContentPosts_24H:            contentStats.GetContentPosts_24H(),
-			GigPosts_24H:                gigStats.GetGigPosts_24H(),
 			PendingVerificationAttempts: pending.GetPagination().GetTotalItems(),
 		},
 	}), nil
