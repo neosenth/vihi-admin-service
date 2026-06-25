@@ -63,6 +63,24 @@ func (p *MediaProxy) RewriteURL(raw string) string {
 	return out
 }
 
+// UnrewriteURL is the inverse of RewriteURL: it turns a same-origin /cdn path
+// back into the absolute CDN URL (dropping any token query) so curated image
+// URLs are persisted in canonical form, even if the console echoes a proxy path
+// on save. Absolute or empty URLs are returned unchanged.
+func (p *MediaProxy) UnrewriteURL(raw string) string {
+	if !p.Enabled() || raw == "" {
+		return raw
+	}
+	if !strings.HasPrefix(raw, "/cdn/") {
+		return raw
+	}
+	key := strings.TrimPrefix(raw, "/cdn/")
+	if i := strings.IndexByte(key, '?'); i >= 0 {
+		key = key[:i]
+	}
+	return "https://" + p.cdnDomain + "/" + key
+}
+
 // ServeHTTP handles GET/HEAD /cdn/<key>, streaming the object from the CDN with a
 // minted access token injected.
 func (p *MediaProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"strings"
 
 	"connectrpc.com/connect"
 	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
@@ -48,7 +49,7 @@ func (h *CatalogHandler) ListServiceCategories(ctx context.Context, req *connect
 	}
 	categories := make([]*adminv1.AdminServiceCategory, 0, len(resp.GetCategories()))
 	for _, cat := range resp.GetCategories() {
-		admin := bookingCategoryToAdmin(cat)
+		admin := h.bookingCategoryToAdmin(cat)
 		if admin == nil {
 			continue
 		}
@@ -77,12 +78,12 @@ func (h *CatalogHandler) UpsertServiceCategory(ctx context.Context, req *connect
 	}
 	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
 	resp, err := h.bookingClient.StaffUpsertServiceCategory(ctx, &bookingv1.StaffUpsertServiceCategoryRequest{
-		Category: adminCategoryToBooking(req.Msg.GetCategory()),
+		Category: h.adminCategoryToBooking(req.Msg.GetCategory()),
 	})
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	saved := bookingCategoryToAdmin(resp.GetCategory())
+	saved := h.bookingCategoryToAdmin(resp.GetCategory())
 	create := req.Msg.GetCategory().GetCategoryId() == ""
 	action := "service_category.update"
 	if create {
@@ -96,11 +97,15 @@ func (h *CatalogHandler) UpsertServiceCategory(ctx context.Context, req *connect
 		ReasonCode: reasonCode,
 		Reason:     reasonText,
 		After: map[string]any{
-			"slug":       saved.GetSlug(),
-			"name":       saved.GetName(),
-			"parent_id":  saved.GetParentId(),
-			"sort_order": saved.GetSortOrder(),
-			"active":     saved.GetActive(),
+			"slug":          saved.GetSlug(),
+			"name":          saved.GetName(),
+			"parent_id":     saved.GetParentId(),
+			"sort_order":    saved.GetSortOrder(),
+			"active":        saved.GetActive(),
+			"icon":          saved.GetIcon(),
+			"image_url":     saved.GetImageUrl(),
+			"tagline":       saved.GetTagline(),
+			"booking_style": saved.GetBookingStyle(),
 		},
 	}); err != nil {
 		return nil, toConnectError(err)
@@ -126,7 +131,7 @@ func (h *CatalogHandler) DeactivateCategory(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	saved := bookingCategoryToAdmin(resp.GetCategory())
+	saved := h.bookingCategoryToAdmin(resp.GetCategory())
 	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
 		RequestID:  requestID,
 		Action:     "service_category.deactivate",
@@ -245,34 +250,61 @@ func (h *CatalogHandler) providerToAdmin(p *userv1.StaffProviderSummary) *adminv
 	}
 }
 
-func bookingCategoryToAdmin(cat *bookingv1.ServiceCategory) *adminv1.AdminServiceCategory {
+// bookingStyleToString maps the booking BookingStyle enum to the admin string.
+func bookingStyleToString(s bookingv1.BookingStyle) string {
+	switch s {
+	case bookingv1.BookingStyle_BOOKING_STYLE_INSTANT_SLOT:
+		return "INSTANT_SLOT"
+	default:
+		return ""
+	}
+}
+
+// bookingStyleFromString maps an admin booking_style string to the enum.
+func bookingStyleFromString(s string) bookingv1.BookingStyle {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
+	case "INSTANT_SLOT":
+		return bookingv1.BookingStyle_BOOKING_STYLE_INSTANT_SLOT
+	default:
+		return bookingv1.BookingStyle_BOOKING_STYLE_UNSPECIFIED
+	}
+}
+
+func (h *CatalogHandler) bookingCategoryToAdmin(cat *bookingv1.ServiceCategory) *adminv1.AdminServiceCategory {
 	if cat == nil {
 		return nil
 	}
 	return &adminv1.AdminServiceCategory{
-		CategoryId: cat.GetId(),
-		ParentId:   cat.GetParentId(),
-		Slug:       cat.GetSlug(),
-		Name:       cat.GetName(),
-		SortOrder:  cat.GetSortOrder(),
-		Active:     cat.GetActive(),
+		CategoryId:   cat.GetId(),
+		ParentId:     cat.GetParentId(),
+		Slug:         cat.GetSlug(),
+		Name:         cat.GetName(),
+		SortOrder:    cat.GetSortOrder(),
+		Active:       cat.GetActive(),
+		Icon:         cat.GetIcon(),
+		ImageUrl:     h.media.RewriteURL(cat.GetImageUrl()), // preview via same-origin /cdn
+		Tagline:      cat.GetTagline(),
+		BookingStyle: bookingStyleToString(cat.GetBookingStyle()),
 	}
 }
 
 // adminCategoryToBooking maps the admin-facing shape onto the booking
-// ServiceCategory. The admin shape intentionally exposes only a subset of
-// fields (no icon/image/tagline/booking_style); booking-service preserves the
-// untouched fields on update.
-func adminCategoryToBooking(cat *adminv1.AdminServiceCategory) *bookingv1.ServiceCategory {
+// ServiceCategory. booking-service preserves any field sent empty on update
+// (COALESCE), so the console can omit the image to keep the curated one.
+func (h *CatalogHandler) adminCategoryToBooking(cat *adminv1.AdminServiceCategory) *bookingv1.ServiceCategory {
 	if cat == nil {
 		return nil
 	}
 	return &bookingv1.ServiceCategory{
-		Id:        cat.GetCategoryId(),
-		ParentId:  cat.GetParentId(),
-		Slug:      cat.GetSlug(),
-		Name:      cat.GetName(),
-		SortOrder: cat.GetSortOrder(),
-		Active:    cat.GetActive(),
+		Id:           cat.GetCategoryId(),
+		ParentId:     cat.GetParentId(),
+		Slug:         cat.GetSlug(),
+		Name:         cat.GetName(),
+		SortOrder:    cat.GetSortOrder(),
+		Active:       cat.GetActive(),
+		Icon:         cat.GetIcon(),
+		ImageUrl:     h.media.UnrewriteURL(cat.GetImageUrl()), // persist canonical CDN URL
+		Tagline:      cat.GetTagline(),
+		BookingStyle: bookingStyleFromString(cat.GetBookingStyle()),
 	}
 }

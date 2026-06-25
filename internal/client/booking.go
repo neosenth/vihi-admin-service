@@ -76,6 +76,56 @@ func (c *BookingClient) StaffDeactivateServiceCategory(ctx context.Context, msg 
 	return resp.Msg, nil
 }
 
+func (c *BookingClient) StaffListHomeBanners(ctx context.Context, msg *bookingv1.StaffListHomeBannersRequest) (*bookingv1.StaffListHomeBannersResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffListHomeBanners(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *BookingClient) StaffUpsertHomeBanner(ctx context.Context, msg *bookingv1.StaffUpsertHomeBannerRequest) (*bookingv1.StaffUpsertHomeBannerResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffUpsertHomeBanner(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *BookingClient) StaffDeactivateHomeBanner(ctx context.Context, msg *bookingv1.StaffDeactivateHomeBannerRequest) (*bookingv1.StaffDeactivateHomeBannerResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffDeactivateHomeBanner(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *BookingClient) StaffInitiateCatalogMediaUpload(ctx context.Context, msg *bookingv1.StaffInitiateCatalogMediaUploadRequest) (*bookingv1.StaffInitiateCatalogMediaUploadResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffInitiateCatalogMediaUpload(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *BookingClient) StaffConfirmCatalogMediaUpload(ctx context.Context, msg *bookingv1.StaffConfirmCatalogMediaUploadRequest) (*bookingv1.StaffConfirmCatalogMediaUploadResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffConfirmCatalogMediaUpload(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *BookingClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }
