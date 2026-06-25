@@ -132,6 +132,11 @@ func registerHandlers(
 	mediaProxy := handler.NewMediaProxy(cfg.Media.CDNDomain, cfg.Media.AuthSecret)
 	mux.Handle("/cdn/", mediaProxy)
 
+	// Same-origin upload proxy for curated catalog/banner images: the browser
+	// can't PUT cross-origin to the R2 presigned URL (CORS), so it POSTs the
+	// cropped image here and admin-service runs the presigned-PUT flow server-side.
+	mux.Handle("/catalog-media/upload", handler.NewCatalogUploadHandler(svc, bookingClient))
+
 	sessionPath, sessionHandler := adminv1connect.NewAdminSessionServiceHandler(handler.NewSessionHandler(svc))
 	staffPath, staffHandler := adminv1connect.NewAdminStaffServiceHandler(handler.NewStaffHandler(svc, repo))
 	userPath, userHandler := adminv1connect.NewAdminUserServiceHandler(handler.NewUserHandler(svc, userClient, contentClient, verificationClient, mediaProxy))
