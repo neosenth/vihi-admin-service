@@ -156,6 +156,19 @@ func (c *BookingClient) StaffConfirmCatalogMediaUpload(ctx context.Context, msg 
 	return resp.Msg, nil
 }
 
+// GetProviderStats batch-reads real rating + completed-booking aggregates from
+// booking-service so the admin console shows truth-in-data instead of the
+// hard-coded zeros the user-service provider summary carries.
+func (c *BookingClient) GetProviderStats(ctx context.Context, msg *bookingv1.GetProviderStatsRequest) (*bookingv1.GetProviderStatsResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.GetProviderStats(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *BookingClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }

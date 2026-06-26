@@ -11,6 +11,7 @@ import (
 	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
 	bookingv1 "git.xsenth.com/neosenth/vihi-gen-go/booking/v1"
+	paymentv1 "git.xsenth.com/neosenth/vihi-gen-go/payment/v1"
 	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
 )
 
@@ -21,14 +22,16 @@ type CatalogHandler struct {
 	service       *service.Service
 	bookingClient *client.BookingClient
 	userClient    *client.UserClient
+	paymentClient *client.PaymentClient
 	media         *MediaProxy
 }
 
-func NewCatalogHandler(svc *service.Service, bookingClient *client.BookingClient, userClient *client.UserClient, media *MediaProxy) *CatalogHandler {
+func NewCatalogHandler(svc *service.Service, bookingClient *client.BookingClient, userClient *client.UserClient, paymentClient *client.PaymentClient, media *MediaProxy) *CatalogHandler {
 	return &CatalogHandler{
 		service:       svc,
 		bookingClient: bookingClient,
 		userClient:    userClient,
+		paymentClient: paymentClient,
 		media:         media,
 	}
 }
@@ -278,6 +281,7 @@ func (h *CatalogHandler) ListProvidersForReview(ctx context.Context, req *connec
 	for _, p := range resp.GetProviders() {
 		providers = append(providers, h.providerToAdmin(p))
 	}
+	h.enrichProviderStats(ctx, providers)
 	return connect.NewResponse(&adminv1.ListProvidersForReviewResponse{
 		Providers:  providers,
 		Pagination: resp.GetPagination(),
@@ -299,7 +303,9 @@ func (h *CatalogHandler) GetProviderDetail(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&adminv1.GetProviderDetailResponse{Provider: h.providerToAdmin(resp.GetProvider())}), nil
+	provider := h.providerToAdmin(resp.GetProvider())
+	h.enrichProviderStats(ctx, []*adminv1.AdminProviderSummary{provider})
+	return connect.NewResponse(&adminv1.GetProviderDetailResponse{Provider: provider}), nil
 }
 
 func (h *CatalogHandler) ModerateProviderProfile(ctx context.Context, req *connect.Request[adminv1.ModerateProviderProfileRequest]) (*connect.Response[adminv1.ModerateProviderProfileResponse], error) {
@@ -508,6 +514,75 @@ func (h *CatalogHandler) providerToAdmin(p *userv1.StaffProviderSummary) *adminv
 		BioLong:                p.GetBioLong(),
 		AcceptingBookings:      p.GetAcceptingBookings(),
 		StatusReason:           p.GetStatusReason(),
+	}
+}
+
+// enrichProviderStats overlays truth-in-data onto the provider summaries: the
+// user-service summary hard-codes avg_rating/total_reviews to zero, mirrors a
+// completed-bookings count that drifts, and reduces payout status to a
+// payout_ready bool. We batch-read the authoritative aggregates from
+// booking-service (ratings + completed bookings) and payment-service (payout
+// account state) and merge them in place. Cross-service reads are best-effort:
+// if either dependency is down we keep the upstream placeholders rather than
+// failing the whole list.
+func (h *CatalogHandler) enrichProviderStats(ctx context.Context, providers []*adminv1.AdminProviderSummary) {
+	if len(providers) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(providers))
+	for _, p := range providers {
+		if p != nil && p.GetUserId() != "" {
+			ids = append(ids, p.GetUserId())
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	if h.bookingClient != nil {
+		if stats, err := h.bookingClient.GetProviderStats(ctx, &bookingv1.GetProviderStatsRequest{ProviderIds: ids}); err == nil {
+			byID := make(map[string]*bookingv1.ProviderStats, len(stats.GetStats()))
+			for _, s := range stats.GetStats() {
+				byID[s.GetProviderId()] = s
+			}
+			for _, p := range providers {
+				if s, ok := byID[p.GetUserId()]; ok {
+					p.AvgRating = float64(s.GetAvgRating())
+					p.TotalReviews = s.GetTotalReviews()
+					p.CompletedBookingsCount = s.GetCompletedBookings()
+				}
+			}
+		}
+	}
+
+	if h.paymentClient != nil {
+		if accts, err := h.paymentClient.GetPayoutAccountStatuses(ctx, &paymentv1.GetPayoutAccountStatusesRequest{UserIds: ids}); err == nil {
+			byID := make(map[string]paymentv1.PayoutAccountStatus, len(accts.GetAccounts()))
+			for _, a := range accts.GetAccounts() {
+				byID[a.GetUserId()] = a.GetStatus()
+			}
+			for _, p := range providers {
+				if st, ok := byID[p.GetUserId()]; ok {
+					p.PayoutAccountStatus = payoutAccountStatusString(st)
+				}
+			}
+		}
+	}
+}
+
+// payoutAccountStatusString maps the payment-service payout-account enum to the
+// lowercase string convention the console expects (matching user-service's
+// staffPayoutAccountStatusString output).
+func payoutAccountStatusString(st paymentv1.PayoutAccountStatus) string {
+	switch st {
+	case paymentv1.PayoutAccountStatus_PAYOUT_ACCOUNT_STATUS_ONBOARDING:
+		return "onboarding"
+	case paymentv1.PayoutAccountStatus_PAYOUT_ACCOUNT_STATUS_ACTIVE:
+		return "active"
+	case paymentv1.PayoutAccountStatus_PAYOUT_ACCOUNT_STATUS_SUSPENDED:
+		return "suspended"
+	default:
+		return "none"
 	}
 }
 

@@ -143,7 +143,7 @@ func registerHandlers(
 	verificationPath, verificationHandler := adminv1connect.NewAdminVerificationServiceHandler(handler.NewVerificationHandler(svc, verificationClient, userClient, mediaProxy))
 	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient, userClient, mediaProxy))
 	paymentPath, paymentHandler := adminv1connect.NewAdminPaymentServiceHandler(handler.NewPaymentHandler(svc, paymentClient, bookingClient, userClient, mediaProxy, cfg.Admin.SupportRefundCapMinor))
-	catalogPath, catalogHandler := adminv1connect.NewAdminCatalogServiceHandler(handler.NewCatalogHandler(svc, bookingClient, userClient, mediaProxy))
+	catalogPath, catalogHandler := adminv1connect.NewAdminCatalogServiceHandler(handler.NewCatalogHandler(svc, bookingClient, userClient, paymentClient, mediaProxy))
 	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, verificationClient))
 	appPath, appHandler := adminv1connect.NewAdminAppUpdateServiceHandler(handler.NewAppHandler(svc, userClient))
 

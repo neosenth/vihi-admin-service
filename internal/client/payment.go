@@ -94,6 +94,19 @@ func (c *PaymentClient) SuspendPayoutAccount(ctx context.Context, msg *paymentv1
 	return resp.Msg, nil
 }
 
+// GetPayoutAccountStatuses batch-reads real payout-account onboarding state from
+// payment-service so the console reflects each provider's actual payout status
+// instead of the user-service summary's payout_ready-only placeholder.
+func (c *PaymentClient) GetPayoutAccountStatuses(ctx context.Context, msg *paymentv1.GetPayoutAccountStatusesRequest) (*paymentv1.GetPayoutAccountStatusesResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.GetPayoutAccountStatuses(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *PaymentClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }
