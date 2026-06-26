@@ -134,6 +134,16 @@ func (c *UserClient) StaffModerateProvider(ctx context.Context, reqMsg *userv1.S
 	return resp.Msg, nil
 }
 
+func (c *UserClient) StaffSetAcceptingBookings(ctx context.Context, reqMsg *userv1.StaffSetAcceptingBookingsRequest) (*userv1.StaffSetAcceptingBookingsResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffSetAcceptingBookings(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *UserClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }

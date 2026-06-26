@@ -233,6 +233,44 @@ func (h *CatalogHandler) ModerateProviderProfile(ctx context.Context, req *conne
 	return connect.NewResponse(&adminv1.ModerateProviderProfileResponse{Provider: provider}), nil
 }
 
+// SetProviderAcceptingBookings toggles a provider's real-time availability from
+// the console (e.g. take a provider offline without suspending them).
+func (h *CatalogHandler) SetProviderAcceptingBookings(ctx context.Context, req *connect.Request[adminv1.SetProviderAcceptingBookingsRequest]) (*connect.Response[adminv1.SetProviderAcceptingBookingsResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connectErrorInvalid("user_id is required")
+	}
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.userClient.StaffSetAcceptingBookings(ctx, &userv1.StaffSetAcceptingBookingsRequest{
+		UserId:            req.Msg.GetUserId(),
+		AcceptingBookings: req.Msg.GetAcceptingBookings(),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	provider := h.providerToAdmin(resp.GetProvider())
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     "provider.set_accepting_bookings",
+		TargetType: "provider",
+		TargetID:   req.Msg.GetUserId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After: map[string]any{
+			"accepting_bookings": req.Msg.GetAcceptingBookings(),
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.SetProviderAcceptingBookingsResponse{Provider: provider}), nil
+}
+
 func (h *CatalogHandler) providerToAdmin(p *userv1.StaffProviderSummary) *adminv1.AdminProviderSummary {
 	if p == nil {
 		return nil
@@ -247,6 +285,10 @@ func (h *CatalogHandler) providerToAdmin(p *userv1.StaffProviderSummary) *adminv
 		PayoutAccountStatus:    p.GetPayoutAccountStatus(),
 		AvgRating:              p.GetAvgRating(),
 		CompletedBookingsCount: p.GetCompletedBookingsCount(),
+		ServiceArea:            p.GetServiceArea(),
+		BioLong:                p.GetBioLong(),
+		AcceptingBookings:      p.GetAcceptingBookings(),
+		StatusReason:           p.GetStatusReason(),
 	}
 }
 
