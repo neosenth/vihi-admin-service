@@ -271,6 +271,115 @@ func (h *CatalogHandler) SetProviderAcceptingBookings(ctx context.Context, req *
 	return connect.NewResponse(&adminv1.SetProviderAcceptingBookingsResponse{Provider: provider}), nil
 }
 
+// ListProviderPackages returns all (active + inactive) service packages for a
+// provider so an admin can manage their catalogue. Read-tier roles allowed.
+func (h *CatalogHandler) ListProviderPackages(ctx context.Context, req *connect.Request[adminv1.ListProviderPackagesRequest]) (*connect.Response[adminv1.ListProviderPackagesResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator, models.RoleSupport, models.RoleAnalyst); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connectErrorInvalid("user_id is required")
+	}
+	resp, err := h.userClient.StaffListProviderPackages(ctx, &userv1.StaffListProviderPackagesRequest{
+		UserId: req.Msg.GetUserId(),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.ListProviderPackagesResponse{Packages: resp.GetPackages()}), nil
+}
+
+// UpsertProviderPackage creates or edits a provider's service package on their
+// behalf (admin-curated catalogue). Write-tier roles + audit.
+func (h *CatalogHandler) UpsertProviderPackage(ctx context.Context, req *connect.Request[adminv1.UpsertProviderPackageRequest]) (*connect.Response[adminv1.UpsertProviderPackageResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connectErrorInvalid("user_id is required")
+	}
+	if req.Msg.GetServicePackage() == nil {
+		return nil, connectErrorInvalid("service_package is required")
+	}
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.userClient.StaffUpsertServicePackage(ctx, &userv1.StaffUpsertServicePackageRequest{
+		UserId:         req.Msg.GetUserId(),
+		ServicePackage: req.Msg.GetServicePackage(),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	pkg := resp.GetServicePackage()
+	action := "provider_package.update"
+	if req.Msg.GetServicePackage().GetId() == "" {
+		action = "provider_package.create"
+	}
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     action,
+		TargetType: "provider_package",
+		TargetID:   pkg.GetId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After: map[string]any{
+			"provider_id":      req.Msg.GetUserId(),
+			"title":            pkg.GetTitle(),
+			"price_minor":      pkg.GetPriceMinor(),
+			"duration_minutes": pkg.GetDurationMinutes(),
+			"active":           pkg.GetActive(),
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.UpsertProviderPackageResponse{ServicePackage: pkg}), nil
+}
+
+// DeleteProviderPackage removes a provider's service package. Write-tier + audit.
+func (h *CatalogHandler) DeleteProviderPackage(ctx context.Context, req *connect.Request[adminv1.DeleteProviderPackageRequest]) (*connect.Response[adminv1.DeleteProviderPackageResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connectErrorInvalid("user_id is required")
+	}
+	if req.Msg.GetPackageId() == "" {
+		return nil, connectErrorInvalid("package_id is required")
+	}
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	if _, err := h.userClient.StaffDeleteServicePackage(ctx, &userv1.StaffDeleteServicePackageRequest{
+		UserId:    req.Msg.GetUserId(),
+		PackageId: req.Msg.GetPackageId(),
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     "provider_package.delete",
+		TargetType: "provider_package",
+		TargetID:   req.Msg.GetPackageId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After: map[string]any{
+			"provider_id": req.Msg.GetUserId(),
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.DeleteProviderPackageResponse{}), nil
+}
+
 func (h *CatalogHandler) providerToAdmin(p *userv1.StaffProviderSummary) *adminv1.AdminProviderSummary {
 	if p == nil {
 		return nil

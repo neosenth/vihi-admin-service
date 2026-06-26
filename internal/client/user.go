@@ -144,6 +144,36 @@ func (c *UserClient) StaffSetAcceptingBookings(ctx context.Context, reqMsg *user
 	return resp.Msg, nil
 }
 
+func (c *UserClient) StaffListProviderPackages(ctx context.Context, reqMsg *userv1.StaffListProviderPackagesRequest) (*userv1.StaffListProviderPackagesResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffListProviderPackages(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *UserClient) StaffUpsertServicePackage(ctx context.Context, reqMsg *userv1.StaffUpsertServicePackageRequest) (*userv1.StaffUpsertServicePackageResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffUpsertServicePackage(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *UserClient) StaffDeleteServicePackage(ctx context.Context, reqMsg *userv1.StaffDeleteServicePackageRequest) (*userv1.StaffDeleteServicePackageResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffDeleteServicePackage(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *UserClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }
