@@ -174,6 +174,36 @@ func (c *UserClient) StaffDeleteServicePackage(ctx context.Context, reqMsg *user
 	return resp.Msg, nil
 }
 
+func (c *UserClient) StaffListServedAreas(ctx context.Context, reqMsg *userv1.StaffListServedAreasRequest) (*userv1.StaffListServedAreasResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffListServedAreas(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *UserClient) StaffUpsertServedArea(ctx context.Context, reqMsg *userv1.StaffUpsertServedAreaRequest) (*userv1.StaffUpsertServedAreaResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffUpsertServedArea(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *UserClient) StaffDeactivateServedArea(ctx context.Context, reqMsg *userv1.StaffDeactivateServedAreaRequest) (*userv1.StaffDeactivateServedAreaResponse, error) {
+	req := connect.NewRequest(reqMsg)
+	c.decorate(req)
+	resp, err := c.client.StaffDeactivateServedArea(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *UserClient) decorate(req connect.AnyRequest) {
 	req.Header().Set("X-Service-Name", c.serviceName)
 }
