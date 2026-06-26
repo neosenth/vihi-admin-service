@@ -76,6 +76,36 @@ func (c *BookingClient) StaffDeactivateServiceCategory(ctx context.Context, msg 
 	return resp.Msg, nil
 }
 
+func (c *BookingClient) StaffListCatalogItems(ctx context.Context, msg *bookingv1.StaffListCatalogItemsRequest) (*bookingv1.StaffListCatalogItemsResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffListCatalogItems(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *BookingClient) StaffUpsertCatalogItem(ctx context.Context, msg *bookingv1.StaffUpsertCatalogItemRequest) (*bookingv1.StaffUpsertCatalogItemResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffUpsertCatalogItem(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (c *BookingClient) StaffDeactivateCatalogItem(ctx context.Context, msg *bookingv1.StaffDeactivateCatalogItemRequest) (*bookingv1.StaffDeactivateCatalogItemResponse, error) {
+	req := connect.NewRequest(msg)
+	c.decorate(req)
+	resp, err := c.client.StaffDeactivateCatalogItem(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (c *BookingClient) StaffListHomeBanners(ctx context.Context, msg *bookingv1.StaffListHomeBannersRequest) (*bookingv1.StaffListHomeBannersResponse, error) {
 	req := connect.NewRequest(msg)
 	c.decorate(req)

@@ -148,6 +148,116 @@ func (h *CatalogHandler) DeactivateCategory(ctx context.Context, req *connect.Re
 	return connect.NewResponse(&adminv1.DeactivateCategoryResponse{Category: saved}), nil
 }
 
+// ---- Standardized catalog items (package-types + combos) -------------------
+
+// rewriteItemMedia rewrites a catalog item's image_url to the same-origin /cdn
+// proxy for preview (mutates + returns the item).
+func (h *CatalogHandler) rewriteItemMedia(it *bookingv1.CatalogItem) *bookingv1.CatalogItem {
+	if it == nil {
+		return nil
+	}
+	it.ImageUrl = h.media.RewriteURL(it.GetImageUrl())
+	return it
+}
+
+func (h *CatalogHandler) ListCatalogItems(ctx context.Context, req *connect.Request[adminv1.ListCatalogItemsRequest]) (*connect.Response[adminv1.ListCatalogItemsResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin, models.RoleModerator, models.RoleSupport, models.RoleAnalyst); err != nil {
+		return nil, toConnectError(err)
+	}
+	resp, err := h.bookingClient.StaffListCatalogItems(ctx, &bookingv1.StaffListCatalogItemsRequest{
+		SubcategoryId: req.Msg.GetSubcategoryId(),
+	})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	items := resp.GetItems()
+	for _, it := range items {
+		h.rewriteItemMedia(it)
+	}
+	return connect.NewResponse(&adminv1.ListCatalogItemsResponse{Items: items}), nil
+}
+
+func (h *CatalogHandler) UpsertCatalogItem(ctx context.Context, req *connect.Request[adminv1.UpsertCatalogItemRequest]) (*connect.Response[adminv1.UpsertCatalogItemResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin); err != nil {
+		return nil, toConnectError(err)
+	}
+	in := req.Msg.GetItem()
+	if in == nil {
+		return nil, connectErrorInvalid("item is required")
+	}
+	// Persist the raw CDN url; the console previews via /cdn, so unrewrite first.
+	in.ImageUrl = h.media.UnrewriteURL(in.GetImageUrl())
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.bookingClient.StaffUpsertCatalogItem(ctx, &bookingv1.StaffUpsertCatalogItemRequest{Item: in})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	saved := h.rewriteItemMedia(resp.GetItem())
+	action := "catalog_item.update"
+	if req.Msg.GetItem().GetId() == "" {
+		action = "catalog_item.create"
+	}
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     action,
+		TargetType: "catalog_item",
+		TargetID:   saved.GetId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After: map[string]any{
+			"subcategory_id":  saved.GetSubcategoryId(),
+			"kind":            saved.GetKind(),
+			"name":            saved.GetName(),
+			"suggested_price": saved.GetSuggestedPriceMinor(),
+			"min_price":       saved.GetMinPriceMinor(),
+			"max_price":       saved.GetMaxPriceMinor(),
+			"active":          saved.GetActive(),
+		},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.UpsertCatalogItemResponse{Item: saved}), nil
+}
+
+func (h *CatalogHandler) DeactivateCatalogItem(ctx context.Context, req *connect.Request[adminv1.DeactivateCatalogItemRequest]) (*connect.Response[adminv1.DeactivateCatalogItemResponse], error) {
+	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := h.service.RequireAny(auth.Staff, models.RoleOwner, models.RoleSuperAdmin, models.RoleAdmin); err != nil {
+		return nil, toConnectError(err)
+	}
+	if req.Msg.GetId() == "" {
+		return nil, connectErrorInvalid("id is required")
+	}
+	reasonCode, reasonText, requestID := mutationParts(req.Msg.GetReason())
+	resp, err := h.bookingClient.StaffDeactivateCatalogItem(ctx, &bookingv1.StaffDeactivateCatalogItemRequest{Id: req.Msg.GetId()})
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	saved := h.rewriteItemMedia(resp.GetItem())
+	if err := h.service.RecordAudit(ctx, auth, req.Header(), service.AuditRecord{
+		RequestID:  requestID,
+		Action:     "catalog_item.deactivate",
+		TargetType: "catalog_item",
+		TargetID:   req.Msg.GetId(),
+		ReasonCode: reasonCode,
+		Reason:     reasonText,
+		After:      map[string]any{"active": saved.GetActive()},
+	}); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&adminv1.DeactivateCatalogItemResponse{Item: saved}), nil
+}
+
 func (h *CatalogHandler) ListProvidersForReview(ctx context.Context, req *connect.Request[adminv1.ListProvidersForReviewRequest]) (*connect.Response[adminv1.ListProvidersForReviewResponse], error) {
 	auth, err := h.service.AuthenticateRequest(ctx, req.Header())
 	if err != nil {
