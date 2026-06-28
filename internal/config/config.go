@@ -59,12 +59,13 @@ type AdminConfig struct {
 }
 
 type InternalConfig struct {
-	ServiceName            string
-	UserServiceBaseURL     string
-	ContentServiceBaseURL  string
-	BookingServiceBaseURL  string
-	PaymentServiceBaseURL  string
-	VerificationServiceURL string
+	ServiceName               string
+	UserServiceBaseURL        string
+	ContentServiceBaseURL     string
+	BookingServiceBaseURL     string
+	PaymentServiceBaseURL     string
+	VerificationServiceURL    string
+	InteractionServiceBaseURL string
 }
 
 // MediaConfig configures the same-origin /cdn media proxy: admin-service mints a
@@ -114,12 +115,13 @@ func Load() (*Config, error) {
 			SupportRefundCapMinor: getenvInt64("ADMIN_SUPPORT_REFUND_CAP_MINOR", 5000000),
 		},
 		Internal: InternalConfig{
-			ServiceName:            getenv("INTERNAL_SERVICE_NAME", "vihi-admin-service"),
-			UserServiceBaseURL:     strings.TrimRight(getenv("USER_SERVICE_BASE_URL", "http://localhost:8001"), "/"),
-			ContentServiceBaseURL:  strings.TrimRight(getenv("CONTENT_SERVICE_BASE_URL", "http://localhost:8016"), "/"),
-			BookingServiceBaseURL:  strings.TrimRight(getenv("BOOKING_SERVICE_BASE_URL", "http://localhost:8011"), "/"),
-			PaymentServiceBaseURL:  strings.TrimRight(getenv("PAYMENT_SERVICE_BASE_URL", "http://payment-service:8025"), "/"),
-			VerificationServiceURL: strings.TrimRight(getenv("VERIFICATION_SERVICE_BASE_URL", "http://localhost:8022"), "/"),
+			ServiceName:               getenv("INTERNAL_SERVICE_NAME", "vihi-admin-service"),
+			UserServiceBaseURL:        strings.TrimRight(getenv("USER_SERVICE_BASE_URL", "http://localhost:8001"), "/"),
+			ContentServiceBaseURL:     strings.TrimRight(getenv("CONTENT_SERVICE_BASE_URL", "http://localhost:8016"), "/"),
+			BookingServiceBaseURL:     strings.TrimRight(getenv("BOOKING_SERVICE_BASE_URL", "http://localhost:8011"), "/"),
+			PaymentServiceBaseURL:     strings.TrimRight(getenv("PAYMENT_SERVICE_BASE_URL", "http://payment-service:8025"), "/"),
+			VerificationServiceURL:    strings.TrimRight(getenv("VERIFICATION_SERVICE_BASE_URL", "http://localhost:8022"), "/"),
+			InteractionServiceBaseURL: strings.TrimRight(getenv("INTERACTION_SERVICE_BASE_URL", "http://localhost:8003"), "/"),
 		},
 		Media: MediaConfig{
 			CDNDomain:  strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(getenv("MEDIA_CDN_DOMAIN", ""), "https://"), "http://")),

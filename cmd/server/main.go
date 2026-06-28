@@ -47,6 +47,7 @@ func main() {
 	bookingClient := client.NewBookingClient(cfg.Internal.BookingServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	paymentClient := client.NewPaymentClient(cfg.Internal.PaymentServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	verificationClient := client.NewVerificationClient(cfg.Internal.VerificationServiceURL, cfg.Internal.ServiceName, httpClient)
+	interactionClient := client.NewInteractionClient(cfg.Internal.InteractionServiceBaseURL, cfg.Internal.ServiceName, httpClient)
 	svc := service.New(cfg, repo, userClient, verificationClient)
 
 	if len(os.Args) > 1 && os.Args[1] == "owner" {
@@ -57,7 +58,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	registerHandlers(mux, svc, repo, userClient, contentClient, bookingClient, paymentClient, verificationClient, cfg)
+	registerHandlers(mux, svc, repo, userClient, contentClient, bookingClient, paymentClient, verificationClient, interactionClient, cfg)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
@@ -127,6 +128,7 @@ func registerHandlers(
 	bookingClient *client.BookingClient,
 	paymentClient *client.PaymentClient,
 	verificationClient *client.VerificationClient,
+	interactionClient *client.InteractionClient,
 	cfg *config.Config,
 ) {
 	mediaProxy := handler.NewMediaProxy(cfg.Media.CDNDomain, cfg.Media.AuthSecret)
@@ -144,7 +146,7 @@ func registerHandlers(
 	contentPath, contentHandler := adminv1connect.NewAdminContentServiceHandler(handler.NewContentHandler(svc, contentClient, userClient, mediaProxy))
 	paymentPath, paymentHandler := adminv1connect.NewAdminPaymentServiceHandler(handler.NewPaymentHandler(svc, paymentClient, bookingClient, userClient, mediaProxy, cfg.Admin.SupportRefundCapMinor))
 	catalogPath, catalogHandler := adminv1connect.NewAdminCatalogServiceHandler(handler.NewCatalogHandler(svc, bookingClient, userClient, paymentClient, mediaProxy))
-	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, verificationClient))
+	metricsPath, metricsHandler := adminv1connect.NewAdminMetricsServiceHandler(handler.NewMetricsHandler(svc, userClient, contentClient, verificationClient, interactionClient))
 	appPath, appHandler := adminv1connect.NewAdminAppUpdateServiceHandler(handler.NewAppHandler(svc, userClient))
 
 	mux.Handle(sessionPath, sessionHandler)
