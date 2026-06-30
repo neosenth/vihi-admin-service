@@ -13,26 +13,29 @@ import (
 	bookingv1 "git.xsenth.com/neosenth/vihi-gen-go/booking/v1"
 	paymentv1 "git.xsenth.com/neosenth/vihi-gen-go/payment/v1"
 	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
+	verificationv1 "git.xsenth.com/neosenth/vihi-gen-go/verification/v1"
 )
 
 // CatalogHandler implements admin.v1.AdminCatalogService. Category management is
 // backed by booking-service (curated taxonomy); provider moderation is backed by
 // user-service (provider profiles).
 type CatalogHandler struct {
-	service       *service.Service
-	bookingClient *client.BookingClient
-	userClient    *client.UserClient
-	paymentClient *client.PaymentClient
-	media         *MediaProxy
+	service            *service.Service
+	bookingClient      *client.BookingClient
+	userClient         *client.UserClient
+	paymentClient      *client.PaymentClient
+	verificationClient *client.VerificationClient
+	media              *MediaProxy
 }
 
-func NewCatalogHandler(svc *service.Service, bookingClient *client.BookingClient, userClient *client.UserClient, paymentClient *client.PaymentClient, media *MediaProxy) *CatalogHandler {
+func NewCatalogHandler(svc *service.Service, bookingClient *client.BookingClient, userClient *client.UserClient, paymentClient *client.PaymentClient, verificationClient *client.VerificationClient, media *MediaProxy) *CatalogHandler {
 	return &CatalogHandler{
-		service:       svc,
-		bookingClient: bookingClient,
-		userClient:    userClient,
-		paymentClient: paymentClient,
-		media:         media,
+		service:            svc,
+		bookingClient:      bookingClient,
+		userClient:         userClient,
+		paymentClient:      paymentClient,
+		verificationClient: verificationClient,
+		media:              media,
 	}
 }
 
@@ -305,7 +308,8 @@ func (h *CatalogHandler) GetProviderDetail(ctx context.Context, req *connect.Req
 	}
 	provider := h.providerToAdmin(resp.GetProvider())
 	h.enrichProviderStats(ctx, []*adminv1.AdminProviderSummary{provider})
-	return connect.NewResponse(&adminv1.GetProviderDetailResponse{Provider: provider}), nil
+	verification := h.providerVerification(ctx, req.Msg.GetUserId())
+	return connect.NewResponse(&adminv1.GetProviderDetailResponse{Provider: provider, Verification: verification}), nil
 }
 
 func (h *CatalogHandler) ModerateProviderProfile(ctx context.Context, req *connect.Request[adminv1.ModerateProviderProfileRequest]) (*connect.Response[adminv1.ModerateProviderProfileResponse], error) {
@@ -514,6 +518,40 @@ func (h *CatalogHandler) providerToAdmin(p *userv1.StaffProviderSummary) *adminv
 		BioLong:                p.GetBioLong(),
 		AcceptingBookings:      p.GetAcceptingBookings(),
 		StatusReason:           p.GetStatusReason(),
+		RejectionCount:         p.GetRejectionCount(),
+	}
+}
+
+// providerVerification cross-calls verification-service for the applicant's
+// identity-verification state (best-effort). Returns an "unavailable" stub when
+// the lookup fails, so provider review never hard-depends on verification-service.
+func (h *CatalogHandler) providerVerification(ctx context.Context, userID string) *adminv1.ProviderVerificationSummary {
+	if h.verificationClient == nil {
+		return &adminv1.ProviderVerificationSummary{Available: false}
+	}
+	s, err := h.verificationClient.GetSummary(ctx, userID)
+	if err != nil || s == nil {
+		return &adminv1.ProviderVerificationSummary{Available: false}
+	}
+	verified := func(st verificationv1.VerificationStatus) bool {
+		return st == verificationv1.VerificationStatus_VERIFICATION_STATUS_VERIFIED
+	}
+	selfie := verified(s.GetSelfieStatus())
+	govID := verified(s.GetGovernmentIdStatus())
+	badge := "none"
+	switch {
+	case govID:
+		badge = "government_id_verified"
+	case selfie:
+		badge = "selfie_verified"
+	}
+	return &adminv1.ProviderVerificationSummary{
+		SelfieVerified:        selfie,
+		GovernmentIdVerified:  govID,
+		SelfieAttemptId:       s.GetSelfieAttemptId(),
+		GovernmentIdAttemptId: s.GetGovernmentIdAttemptId(),
+		BadgeState:            badge,
+		Available:             true,
 	}
 }
 
