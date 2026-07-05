@@ -17,7 +17,7 @@ import (
 //
 // The CDN (a Cloudflare Worker) requires a short-lived HS256 token (query param
 // or cookie). The admin console runs on a private host that is neither a
-// vihi.neosenth.com subdomain (so a media cookie can't be set) nor in the CDN's
+// vihi.now subdomain (so a media cookie can't be set) nor in the CDN's
 // CORS allowlist (so hls.js can't fetch cross-origin). Proxying media through
 // admin-service under /cdn keeps every media request same-origin and injects a
 // freshly-minted token on the upstream side — so thumbnails (<img>) and HLS

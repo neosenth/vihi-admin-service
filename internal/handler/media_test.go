@@ -62,12 +62,12 @@ func TestMintMediaToken(t *testing.T) {
 }
 
 func TestMediaProxyRewriteURL(t *testing.T) {
-	p := NewMediaProxy("media.vihi.neosenth.com", "secret")
+	p := NewMediaProxy("media.vihi.now", "secret")
 	cases := []struct {
 		in, want string
 	}{
-		{"https://media.vihi.neosenth.com/videos/abc/master.m3u8", "/cdn/videos/abc/master.m3u8"},
-		{"https://media.vihi.neosenth.com/videos/abc/default.jpg?x=1", "/cdn/videos/abc/default.jpg?x=1"},
+		{"https://media.vihi.now/videos/abc/master.m3u8", "/cdn/videos/abc/master.m3u8"},
+		{"https://media.vihi.now/videos/abc/default.jpg?x=1", "/cdn/videos/abc/default.jpg?x=1"},
 		{"https://other.example.com/x.jpg", "https://other.example.com/x.jpg"},
 		{"", ""},
 	}
@@ -78,7 +78,7 @@ func TestMediaProxyRewriteURL(t *testing.T) {
 	}
 
 	// Unconfigured proxy is a no-op.
-	if got := (&MediaProxy{}).RewriteURL("https://media.vihi.neosenth.com/x.jpg"); got != "https://media.vihi.neosenth.com/x.jpg" {
+	if got := (&MediaProxy{}).RewriteURL("https://media.vihi.now/x.jpg"); got != "https://media.vihi.now/x.jpg" {
 		t.Errorf("disabled proxy should not rewrite, got %q", got)
 	}
 }

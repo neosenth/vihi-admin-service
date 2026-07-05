@@ -72,7 +72,7 @@ type InternalConfig struct {
 // short-lived CDN token and reverse-proxies media from the auth-gated CDN so the
 // console can display thumbnails and play HLS without cross-origin/cookie issues.
 type MediaConfig struct {
-	CDNDomain  string // e.g. media.vihi.neosenth.com (no scheme)
+	CDNDomain  string // e.g. media.vihi.now (no scheme)
 	AuthSecret string // HS256 secret shared with the CDN auth worker
 }
 
