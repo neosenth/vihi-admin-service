@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
-	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
-	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
+	"github.com/neosenth/vihi-admin-service/internal/models"
+	"github.com/neosenth/vihi-admin-service/internal/service"
+	adminv1 "github.com/neosenth/vihi-gen-go/admin/v1"
+	userv1 "github.com/neosenth/vihi-gen-go/user/v1"
 	"github.com/google/uuid"
 )
 

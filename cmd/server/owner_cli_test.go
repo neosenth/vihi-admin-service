@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/repository"
+	"github.com/neosenth/vihi-admin-service/internal/models"
+	"github.com/neosenth/vihi-admin-service/internal/repository"
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"

@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
-	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
+	"github.com/neosenth/vihi-admin-service/internal/service"
+	adminv1 "github.com/neosenth/vihi-gen-go/admin/v1"
+	"github.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
 )
 
 type SessionHandler struct {

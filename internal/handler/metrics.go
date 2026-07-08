@@ -4,13 +4,13 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
-	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
-	commonv1 "git.xsenth.com/neosenth/vihi-gen-go/common/v1"
-	verificationv1 "git.xsenth.com/neosenth/vihi-gen-go/verification/v1"
+	"github.com/neosenth/vihi-admin-service/internal/client"
+	"github.com/neosenth/vihi-admin-service/internal/models"
+	"github.com/neosenth/vihi-admin-service/internal/service"
+	adminv1 "github.com/neosenth/vihi-gen-go/admin/v1"
+	"github.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
+	commonv1 "github.com/neosenth/vihi-gen-go/common/v1"
+	verificationv1 "github.com/neosenth/vihi-gen-go/verification/v1"
 )
 
 type MetricsHandler struct {

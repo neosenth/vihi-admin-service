@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/user/v1/userv1connect"
+	userv1 "github.com/neosenth/vihi-gen-go/user/v1"
+	"github.com/neosenth/vihi-gen-go/user/v1/userv1connect"
 )
 
 type UserClient struct {

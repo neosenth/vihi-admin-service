@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	bookingv1 "git.xsenth.com/neosenth/vihi-gen-go/booking/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/booking/v1/bookingv1connect"
+	bookingv1 "github.com/neosenth/vihi-gen-go/booking/v1"
+	"github.com/neosenth/vihi-gen-go/booking/v1/bookingv1connect"
 )
 
 // BookingClient talks to booking.v1.InternalBookingService, which is served by

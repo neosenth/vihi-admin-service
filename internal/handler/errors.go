@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
+	"github.com/neosenth/vihi-admin-service/internal/service"
 )
 
 func toConnectError(err error) error {

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/repository"
+	"github.com/neosenth/vihi-admin-service/internal/models"
+	"github.com/neosenth/vihi-admin-service/internal/repository"
 	"github.com/google/uuid"
 )
 

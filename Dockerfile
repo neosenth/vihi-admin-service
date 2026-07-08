@@ -3,11 +3,10 @@ FROM golang:1.25.6-alpine3.23 AS builder
 WORKDIR /app
 RUN apk add --no-cache git ca-certificates tzdata
 
-COPY .netrc /root/.netrc
-RUN chmod 600 /root/.netrc
-
 COPY go.mod go.sum* ./
-RUN go mod download
+ENV GOPRIVATE=github.com/neosenth/* GONOSUMDB=github.com/neosenth/*
+# Private modules auth via BuildKit secret (never baked into layers)
+RUN --mount=type=secret,id=netrc,target=/root/.netrc go mod download
 
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /out/vihi-admin-service ./cmd/server

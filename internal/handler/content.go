@@ -5,12 +5,12 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
-	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
-	contentv1 "git.xsenth.com/neosenth/vihi-gen-go/content/v1"
+	"github.com/neosenth/vihi-admin-service/internal/client"
+	"github.com/neosenth/vihi-admin-service/internal/models"
+	"github.com/neosenth/vihi-admin-service/internal/service"
+	adminv1 "github.com/neosenth/vihi-gen-go/admin/v1"
+	"github.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
+	contentv1 "github.com/neosenth/vihi-gen-go/content/v1"
 )
 
 type ContentHandler struct {

@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	interactionv1 "git.xsenth.com/neosenth/vihi-gen-go/interaction/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/interaction/v1/interactionv1connect"
+	interactionv1 "github.com/neosenth/vihi-gen-go/interaction/v1"
+	"github.com/neosenth/vihi-gen-go/interaction/v1/interactionv1connect"
 )
 
 type InteractionClient struct {

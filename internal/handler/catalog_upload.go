@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/service"
-	bookingv1 "git.xsenth.com/neosenth/vihi-gen-go/booking/v1"
+	"github.com/neosenth/vihi-admin-service/internal/client"
+	"github.com/neosenth/vihi-admin-service/internal/models"
+	"github.com/neosenth/vihi-admin-service/internal/service"
+	bookingv1 "github.com/neosenth/vihi-gen-go/booking/v1"
 )
 
 // CatalogUploadHandler is a same-origin upload proxy for curated catalog/banner

@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
-	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
+	"github.com/neosenth/vihi-admin-service/internal/client"
+	adminv1 "github.com/neosenth/vihi-gen-go/admin/v1"
 )
 
 // resolveUserIdentities best-effort resolves a set of user ids to display-only

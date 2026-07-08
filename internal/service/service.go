@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/client"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-admin-service/internal/repository"
-	adminv1 "git.xsenth.com/neosenth/vihi-gen-go/admin/v1"
-	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
+	"github.com/neosenth/vihi-admin-service/internal/client"
+	"github.com/neosenth/vihi-admin-service/internal/config"
+	"github.com/neosenth/vihi-admin-service/internal/models"
+	"github.com/neosenth/vihi-admin-service/internal/repository"
+	adminv1 "github.com/neosenth/vihi-gen-go/admin/v1"
+	userv1 "github.com/neosenth/vihi-gen-go/user/v1"
 	"github.com/google/uuid"
 	"github.com/pquerna/otp/totp"
 )
