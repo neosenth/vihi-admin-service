@@ -15,6 +15,9 @@ import (
 	"time"
 
 	"connectrpc.com/grpcreflect"
+	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
+	_ "github.com/lib/pq"
 	"github.com/neosenth/vihi-admin-service/internal/client"
 	"github.com/neosenth/vihi-admin-service/internal/config"
 	"github.com/neosenth/vihi-admin-service/internal/handler"
@@ -22,9 +25,6 @@ import (
 	"github.com/neosenth/vihi-admin-service/internal/repository"
 	"github.com/neosenth/vihi-admin-service/internal/service"
 	"github.com/neosenth/vihi-gen-go/admin/v1/adminv1connect"
-	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
-	_ "github.com/lib/pq"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 )
@@ -110,12 +110,9 @@ func openDB(cfg *config.Config) (*sqlx.DB, error) {
 	db.SetMaxOpenConns(cfg.Database.MaxOpenConns)
 	db.SetMaxIdleConns(cfg.Database.MaxIdleConns)
 	db.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := db.PingContext(ctx); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
+	// No startup ping: on scale-to-zero a ping here means every bot that
+	// cold-starts the container wakes Postgres before anyone asked for data.
+	// The pool dials on first real query. See LAZY_DB_PLAN.md.
 	return db, nil
 }
 
