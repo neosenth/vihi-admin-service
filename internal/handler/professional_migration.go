@@ -20,6 +20,8 @@ import (
 type migrationAccounts interface {
 	PrepareProfessionalImport(context.Context, *client.PrepareProfessionalImportRequest) (*client.PrepareProfessionalImportResponse, error)
 	GetProfessionalImport(context.Context, string) (string, error)
+	LookupProfessionalImport(context.Context, string, string) (*client.ProfessionalImportAccount, error)
+	SetProfessionalImportClaimPhone(context.Context, *client.SetImportClaimPhoneRequest) (*client.ProfessionalImportAccount, error)
 }
 type migrationAuthorization interface {
 	AuthenticateRequest(context.Context, http.Header) (*service.AuthenticatedSession, error)
@@ -92,6 +94,45 @@ func (h *ProfessionalMigrationHandler) ServeHTTP(w http.ResponseWriter, r *http.
 		return
 	}
 	switch r.URL.Path {
+	case "/professional-migrations/account", "/professional-migrations/claim-phone":
+		var in struct {
+			UserID             string `json:"userId"`
+			InstagramHandle    string `json:"instagramHandle"`
+			ExpectedClaimPhone string `json:"expectedClaimPhone"`
+			ClaimPhone         string `json:"claimPhone"`
+			Reason             string `json:"reason"`
+			RequestID          string `json:"requestId"`
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err = dec.Decode(&in); err != nil {
+			writeJSONError(w, 400, "invalid import account payload")
+			return
+		}
+		if err = dec.Decode(new(any)); err != io.EOF {
+			writeJSONError(w, 400, "single JSON value required")
+			return
+		}
+		var account *client.ProfessionalImportAccount
+		if r.URL.Path == "/professional-migrations/account" {
+			account, err = h.accounts.LookupProfessionalImport(r.Context(), in.UserID, in.InstagramHandle)
+		} else {
+			if strings.TrimSpace(in.Reason) == "" || len(in.Reason) > 2000 || in.RequestID == "" || len(in.RequestID) > 200 {
+				writeJSONError(w, 400, "reason and request ID required")
+				return
+			}
+			if err = h.service.RecordAudit(r.Context(), auth, r.Header, service.AuditRecord{RequestID: in.RequestID, Action: "professional_import.change_claim_phone", TargetType: "user", TargetID: in.UserID, ReasonCode: "import_claim_phone", Reason: in.Reason}); err != nil {
+				writeJSONError(w, 503, "audit unavailable; claim phone unchanged")
+				return
+			}
+			account, err = h.accounts.SetProfessionalImportClaimPhone(r.Context(), &client.SetImportClaimPhoneRequest{UserID: in.UserID, ExpectedClaimPhone: in.ExpectedClaimPhone, ClaimPhone: in.ClaimPhone, StaffID: auth.Staff.ID.String()})
+		}
+		if err != nil {
+			writeMigrationRPCError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(account)
 	case "/professional-migrations/prepare":
 		msg := new(client.PrepareProfessionalImportRequest)
 		dec := json.NewDecoder(bytes.NewReader(raw))

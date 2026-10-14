@@ -60,6 +60,14 @@ func (a *migrationTestAccounts) GetProfessionalImport(context.Context, string) (
 	}
 	return "reserved-user", nil
 }
+func (a *migrationTestAccounts) LookupProfessionalImport(context.Context, string, string) (*client.ProfessionalImportAccount, error) {
+	return &client.ProfessionalImportAccount{UserID: "reserved-user", ClaimPhone: "+000123456789"}, nil
+}
+func (a *migrationTestAccounts) SetProfessionalImportClaimPhone(_ context.Context, in *client.SetImportClaimPhoneRequest) (*client.ProfessionalImportAccount, error) {
+	a.calls++
+	a.actor = in.StaffID
+	return &client.ProfessionalImportAccount{UserID: in.UserID, ClaimPhone: in.ClaimPhone}, nil
+}
 
 type migrationRoundTrip func(*http.Request) (*http.Response, error)
 
@@ -121,6 +129,26 @@ func TestMigrationPrepareUsesAuthenticatedActor(t *testing.T) {
 	h.ServeHTTP(w, req)
 	if w.Code != 200 || accounts.actor != auth.staffID.String() {
 		t.Fatalf("status %d actor %s", w.Code, accounts.actor)
+	}
+}
+
+func TestMigrationClaimPhoneRequiresAuditAndUsesStaffActor(t *testing.T) {
+	for _, denied := range []bool{false, true} {
+		auth := &migrationTestAuth{staffID: uuid.New(), auditDenied: denied}
+		accounts := &migrationTestAccounts{}
+		h := &ProfessionalMigrationHandler{service: auth, accounts: accounts}
+		req := httptest.NewRequest("POST", "/professional-migrations/claim-phone", strings.NewReader(`{"userId":"target","expectedClaimPhone":"+000123456789","claimPhone":"+919980118729","reason":"Artist supplied real phone","requestId":"change-1"}`))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if denied {
+			if w.Code != 503 || accounts.calls != 0 {
+				t.Fatal("claim reservation changed without audit")
+			}
+		} else {
+			if w.Code != 200 || accounts.actor != auth.staffID.String() || accounts.calls != 1 {
+				t.Fatal("claim update did not use the authenticated staff actor")
+			}
+		}
 	}
 }
 
