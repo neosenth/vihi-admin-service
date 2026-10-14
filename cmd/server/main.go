@@ -135,6 +135,7 @@ func registerHandlers(
 	// can't PUT cross-origin to the R2 presigned URL (CORS), so it POSTs the
 	// cropped image here and admin-service runs the presigned-PUT flow server-side.
 	mux.Handle("/catalog-media/upload", handler.NewCatalogUploadHandler(svc, bookingClient))
+	mux.Handle("/professional-migrations/", handler.NewProfessionalMigrationHandler(svc, userClient, cfg.Internal))
 
 	sessionPath, sessionHandler := adminv1connect.NewAdminSessionServiceHandler(handler.NewSessionHandler(svc))
 	staffPath, staffHandler := adminv1connect.NewAdminStaffServiceHandler(handler.NewStaffHandler(svc, repo))

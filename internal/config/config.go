@@ -59,6 +59,7 @@ type AdminConfig struct {
 }
 
 type InternalConfig struct {
+	VideoServiceBaseURL       string
 	ServiceName               string
 	UserServiceBaseURL        string
 	ContentServiceBaseURL     string
@@ -115,6 +116,7 @@ func Load() (*Config, error) {
 			SupportRefundCapMinor: getenvInt64("ADMIN_SUPPORT_REFUND_CAP_MINOR", 5000000),
 		},
 		Internal: InternalConfig{
+			VideoServiceBaseURL:       strings.TrimRight(getenv("VIDEO_SERVICE_BASE_URL", "http://localhost:8002"), "/"),
 			ServiceName:               getenv("INTERNAL_SERVICE_NAME", "vihi-admin-service"),
 			UserServiceBaseURL:        strings.TrimRight(getenv("USER_SERVICE_BASE_URL", "http://localhost:8001"), "/"),
 			ContentServiceBaseURL:     strings.TrimRight(getenv("CONTENT_SERVICE_BASE_URL", "http://localhost:8016"), "/"),

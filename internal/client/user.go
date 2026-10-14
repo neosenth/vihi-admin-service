@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"connectrpc.com/connect"
 	userv1 "github.com/neosenth/vihi-gen-go/user/v1"
@@ -11,6 +12,8 @@ import (
 
 type UserClient struct {
 	serviceName string
+	baseURL     string
+	http        connect.HTTPClient
 	client      userv1connect.InternalUserServiceClient
 }
 
@@ -20,6 +23,8 @@ func NewUserClient(baseURL, serviceName string, httpClient connect.HTTPClient) *
 	}
 	return &UserClient{
 		serviceName: serviceName,
+		baseURL:     strings.TrimRight(baseURL, "/"),
+		http:        httpClient,
 		client:      userv1connect.NewInternalUserServiceClient(httpClient, baseURL),
 	}
 }
