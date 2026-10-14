@@ -123,3 +123,26 @@ func TestMigrationPrepareUsesAuthenticatedActor(t *testing.T) {
 		t.Fatalf("status %d actor %s", w.Code, accounts.actor)
 	}
 }
+
+func TestMigrationThumbnailOperationsUseAuditedReservedIdentity(t *testing.T) {
+	for _, operation := range []string{"InitiateThumbnailUpload", "ConfirmThumbnailUpload"} {
+		t.Run(operation, func(t *testing.T) {
+			auth := &migrationTestAuth{staffID: uuid.New()}
+			accounts := &migrationTestAccounts{}
+			procedure := "/video.v1.VideoService/" + operation
+			h := &ProfessionalMigrationHandler{service: auth, accounts: accounts, internal: config.InternalConfig{VideoServiceBaseURL: "http://localhost:8002"}, http: &http.Client{Transport: migrationRoundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.URL.String() != "http://localhost:8002"+procedure || r.Header.Get("X-User-ID") != "reserved-user" || r.Header.Get("Authorization") != "" || auth.audits != 1 {
+					t.Fatal("thumbnail operation escaped its audited identity boundary")
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+			})}}
+			req := httptest.NewRequest("POST", "/professional-migrations/rpc", strings.NewReader(`{"instagramHandle":"professional","requestId":"cover-1","procedure":"`+procedure+`","payload":{"videoId":"video-1"}}`))
+			req.Header.Set("Authorization", "Bearer staff-token")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != 200 {
+				t.Fatalf("thumbnail request returned %d", w.Code)
+			}
+		})
+	}
+}

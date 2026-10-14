@@ -44,21 +44,23 @@ func NewProfessionalMigrationHandler(svc *service.Service, accounts *client.User
 // Only operations needed to populate draft profiles and their media. No
 // account identity, credentials, verification, availability or payments APIs.
 var migrationProcedures = map[string]string{
-	"/user.v1.UserService/GetMe":                    "user",
-	"/user.v1.UserService/InitiateAvatarUpload":     "user",
-	"/user.v1.UserService/ConfirmAvatarUpload":      "user",
-	"/user.v1.UserService/BecomeProvider":           "user",
-	"/user.v1.UserService/UpsertProviderProfile":    "user",
-	"/user.v1.UserService/GetMyProviderProfile":     "user",
-	"/user.v1.UserService/UpsertServicePackage":     "user",
-	"/user.v1.UserService/ListMyServicePackages":    "user",
-	"/content.v1.ContentService/CreateContentDraft": "content",
-	"/content.v1.ContentService/GetContent":         "content",
-	"/content.v1.ContentService/PublishContent":     "content",
-	"/video.v1.VideoService/InitiateVideoUpload":    "video",
-	"/video.v1.VideoService/ConfirmVideoUpload":     "video",
-	"/video.v1.VideoService/GetVideo":               "video",
-	"/video.v1.VideoService/CancelUpload":           "video",
+	"/user.v1.UserService/GetMe":                     "user",
+	"/user.v1.UserService/InitiateAvatarUpload":      "user",
+	"/user.v1.UserService/ConfirmAvatarUpload":       "user",
+	"/user.v1.UserService/BecomeProvider":            "user",
+	"/user.v1.UserService/UpsertProviderProfile":     "user",
+	"/user.v1.UserService/GetMyProviderProfile":      "user",
+	"/user.v1.UserService/UpsertServicePackage":      "user",
+	"/user.v1.UserService/ListMyServicePackages":     "user",
+	"/content.v1.ContentService/CreateContentDraft":  "content",
+	"/content.v1.ContentService/GetContent":          "content",
+	"/content.v1.ContentService/PublishContent":      "content",
+	"/video.v1.VideoService/InitiateVideoUpload":     "video",
+	"/video.v1.VideoService/ConfirmVideoUpload":      "video",
+	"/video.v1.VideoService/InitiateThumbnailUpload": "video",
+	"/video.v1.VideoService/ConfirmThumbnailUpload":  "video",
+	"/video.v1.VideoService/GetVideo":                "video",
+	"/video.v1.VideoService/CancelUpload":            "video",
 }
 
 type migrationRequest struct {
